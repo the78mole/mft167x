@@ -1,0 +1,380 @@
+# Serial protocol of the Fluke 1672 / 1673 FC / 1674 FC
+
+This document describes how a PC talks to the testers of the 167x family (1672, 1673 FC,
+1674 FC). It is the common reference for all implementations in this repository. Where a
+statement is an observation on real hardware, the firmware version is given.
+
+## Overview
+
+- The tester is addressed as a **serial port** (USB-C, CDC-ACM), 115200 baud, 8N1.
+- Commands are **ASCII lines** terminated by `\r`.
+- Projects and project lists are transferred as **Apache Avro object container files**
+  (codec `deflate`, schema embedded in the header).
+- There is no authentication and no encryption on this link.
+
+```mermaid
+flowchart LR
+    subgraph PC["PC / phone / browser"]
+        APP["Client<br/>(mft167x)"]
+    end
+    subgraph Link["Transport"]
+        USB["USB-C<br/>CDC-ACM serial port<br/>VID 1D6B / PID 0104"]
+        BT["Bluetooth serial port<br/>(if available)"]
+    end
+    subgraph DUT["Tester 1672 / 1673 FC / 1674 FC"]
+        FW["Firmware<br/>ASCII command interpreter"]
+    end
+
+    APP -- "115200 8N1, ASCII + Avro" --> USB --> FW
+    APP -. "same protocol, no auto-detection" .-> BT -.-> FW
+```
+
+## Transport
+
+### Connection parameters
+
+```
+Baud rate:  115200
+Data bits:  8
+Parity:     none
+Stop bits:  1
+Handshake:  none (no RTS/CTS, no XON/XOFF)
+Timeouts:   text commands about 10 s read / 5 s write
+            Avro transfers: up to 7 minutes in total, 60 s idle
+```
+
+### USB identification
+
+The testers enumerate as a CDC-ACM device with
+
+```
+VID = 1D6B
+PID = 0104
+```
+
+`1D6B` is the vendor ID of the Linux Foundation, used by generic USB gadgets, so this pair
+is not globally unique. A client should always confirm the device with the `ID` command.
+
+### Operating systems and browsers
+
+- **Linux:** the kernel driver `cdc_acm` creates `/dev/ttyACM<n>`. The user needs access to
+  the port (usually group `dialout`). ModemManager may probe new ACM devices and get in the
+  way; a udev rule avoids that:
+
+  ```
+  ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0104", ENV{ID_MM_DEVICE_IGNORE}="1"
+  ```
+
+- **Windows:** the built-in `usbser` driver creates a COM port.
+- **Browser, desktop:** [Web Serial](https://developer.mozilla.org/docs/Web/API/Web_Serial_API)
+  (Chrome, Edge) on top of the OS driver. Recommended for web applications.
+- **Browser, Android:** [WebUSB](https://developer.mozilla.org/docs/Web/API/WebUSB_API)
+  (Chrome). Claim the data interface (class `0x0A`, one bulk IN and one bulk OUT endpoint);
+  optionally send `SET_LINE_CODING` (`0x20`, 115200 8N1) and `SET_CONTROL_LINE_STATE`
+  (`0x22`, DTR+RTS) to the control interface. On desktop Linux WebUSB usually fails because
+  `cdc_acm` already holds the interface.
+- **Firefox / Safari:** neither Web Serial nor WebUSB; only file import/export is possible.
+
+### Bluetooth
+
+The same command set is expected to work over a Bluetooth serial port, with the port
+selected manually because there is no VID/PID. The user manual only lists "BLE for Fluke
+Connect" and "USB for TruTest", so whether the 1674 FC offers a classic serial port profile
+at all is still **unverified**.
+
+## Command set
+
+All commands are ASCII lines terminated by `\r` (no `\n`). There are two kinds of
+responses: plain text and an ACK/size/payload frame for Avro data.
+
+| Command | Meaning | Response |
+|---|---|---|
+| `ID\r` | Identify the tester | text |
+| `RLP\r` | Read the list of projects | ACK + size + Avro payload |
+| `QRP <projectCode>\r` | Read one project | ACK + size + Avro payload |
+| `QWP <length>\r` | Announce writing a project of `<length>` bytes | single ACK byte, then send raw bytes |
+| `QDP <projectCode>\r` | Delete a project | text (`0` = OK) |
+| `XG\r` | Read the clock | text |
+| `XS <seconds>\r` | Set the clock | text |
+
+### `ID` – identify the tester
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Tester
+    Client->>Tester: "ID\r"
+    Tester-->>Client: "0\rFLUKE1674FC,<firmware>,<protocolVersion>,...\r"
+```
+
+Split the response at `\r`: part 0 is the ACK (`0`), part 1 a comma-separated list.
+
+| Field | Content | Example |
+|---|---|---|
+| 0 | Model name | `FLUKE1674FC` |
+| 1 | Firmware version | `1.1.1` |
+| 2 | Protocol version | `2` |
+| 3 | unknown | `1` |
+| 4 | unknown | – |
+| 5 | Serial number (same value as `toolSerialNumber` in measurement results) | – |
+
+Known model names, after removing spaces and upper-casing: `FLUKE1672`, `FLUKE1673FC`,
+`FLUKE1674FC`. Protocol versions up to 4 are expected; reading projects needs at least
+version 2. Field positions 3 to 5 were verified on a 1674 FC with firmware 1.1.1 and
+protocol version 2 only.
+
+### `RLP` – read the project list
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Tester
+    Client->>Tester: "RLP\r"
+    Tester-->>Client: ACK line "0" + CR (+ optional LF)
+    Tester-->>Client: size line "<N>" + CR (+ optional LF)
+    Tester-->>Client: N raw bytes (Avro object container file, deflate)
+```
+
+Framing: read up to the first `\r` (ACK, expected `0`), then up to the next `\r` (size as
+decimal ASCII), then exactly `size` raw bytes. Skip one optional `\n` after each `\r`.
+After switching to payload mode the client must not look for `\r` any more, because the
+binary payload may contain that byte.
+
+The payload is a project list with only the metadata of each project (code, name,
+timestamps, short client and site info), without circuits and measurements:
+`{ data: { version, projectList: [...] } }`.
+
+### `QRP <projectCode>` – read one project
+
+Same frame as `RLP`, with the project code as parameter, e.g. `QRP 00000004\r`. The payload
+is a complete `QueegProject` (see [Data model](#data-model)).
+
+### `QWP <length>` – write a project
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Tester
+    Client->>Tester: "QWP <byteLength>\r"
+    Tester-->>Client: 1 byte ACK (+ 1 byte CR)
+    alt ACK == "0"
+        Client->>Tester: <byteLength> raw bytes (Avro QueegProject, deflate)
+        Tester-->>Client: 1 byte status (+ CR)
+    end
+```
+
+Both the ACK and the final status are **single ASCII digits** (optionally followed by CR),
+not text lines.
+
+| Code | Meaning |
+|---|---|
+| `0` | Project written |
+| `8` | Tester memory full |
+| `9` | A project with this code already exists on the tester |
+| other | Communication or device error |
+
+Practical details from an independent browser implementation
+([kylewismith/fluke-usb](https://github.com/kylewismith/fluke-usb)): wait about 200 ms after
+the ACK, send the Avro bytes in blocks of 16 KiB, then wait up to 30 s for the status byte.
+
+Status in this repository: **not yet verified on hardware.**
+
+### `QDP <projectCode>` – delete a project
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Tester
+    Client->>Tester: "QDP <projectCode>\r"
+    Tester-->>Client: "0" = OK, anything else = error
+```
+
+Status in this repository: **not yet verified on hardware.**
+
+### `XG` / `XS` – read and set the clock
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Tester
+    Client->>Tester: "XG\r"
+    Tester-->>Client: "0\r<unixSeconds>\r"
+
+    Client->>Tester: "XS <unixSecondsLocal>\r"
+    Tester-->>Client: status ("0" = OK)
+```
+
+The tester has no notion of time zones and keeps local wall-clock time. To set it, send the
+current UTC Unix time **plus** the local UTC offset in seconds. `XG` returns the same kind of
+value, so interpreting it as UTC gives the local time shown on the tester.
+
+A tester clock that is far off (e.g. reset to an old date) makes all measurement
+timestamps wrong, so clients should check it before a test session.
+
+## Payload format: Apache Avro
+
+Project lists and projects are standard **Avro object container files** with codec
+`deflate`. The schema is embedded in the container header, so any Avro library (e.g.
+`fastavro` in Python, `avsc` in JavaScript) can decode a payload without a hand-written
+schema. Reading is therefore robust against schema changes in new firmware; writing must
+match what the firmware expects.
+
+The complete schema of a single project (`Queeg.QueegProject`) is in
+[`schema/queeg_project.avsc`](schema/queeg_project.avsc).
+
+### Data model
+
+```mermaid
+classDiagram
+    QueegProject --> ProjectData : data
+    ProjectData --> Projects : projects[]
+    Projects --> ProjectDescription
+    Projects --> Client
+    Projects --> Site
+    Projects --> VisualChecks
+    Projects --> DistributionBoard : distributionBoards[]
+    Client --> Address
+    Site --> Address
+    DistributionBoard --> ProtectiveDevice
+    DistributionBoard --> Spd
+    DistributionBoard --> Circuit : circuits[]
+    DistributionBoard --> Test : distributionBoardTests[]
+    Circuit --> ProtectiveDevice
+    Circuit --> Rcd
+    Circuit --> Conductor
+    Circuit --> Test : circuitTests[]
+    Circuit --> TestPoint : testPoints[]
+    TestPoint --> Test : testPointTests[]
+    Test --> Result : results[]
+    Result --> SubResult : subResults[]
+    Result --> Parameter : parameters[]
+```
+
+Main records and fields:
+
+| Record | Fields |
+|---|---|
+| `Projects` | `projectCode`, `projectName`, `projectId`, `inspectionTemplateReference`, `region`, `creationDate`, `lastUpdateTimestamp`, `lastUpdateMeasurementTimestamp`, `projectDescription`, `client`, `site`, `visualChecks`, `distributionBoards` |
+| `ProjectDescription` | `projectDescriptionId`, `certificateType`, `status`, `orderNo` |
+| `Client` / `Site` | `code`, `name`, `clientId` / `siteId`, `lastUpdateTimestamp`, `address` |
+| `DistributionBoard` | `code`, `name`, `distributionBoardId`, `distributionBoardDescription` (`distributionNumber`, `suppliedFrom`, `systemType`, `nrOfPhases`, protective device, location tag), `spd` (`T1`, `T2`, `T3`), text notes, tests, `circuits` |
+| `Circuit` | `code`, `name`, `circuitId`, `circuitDescription` (`circuitNumber`, location tag, `protectiveDevice`, `rcd`, `conductor`, `description`), text notes, tests, `testPoints` |
+| `TestPoint` | `code`, `name`, `testPointId`, text notes, tests |
+| `Test` | `function`, `templateColumnName`, `results` |
+| `Result` | `toolSerialNumber`, `toolModelNumber`, `resultId`, `timestamp`, `name`, `value`, `unit`, `unitPrefix`, `limit`, `resultStatus`, `status`, `subResults`, `parameters` |
+
+Protective device, RCD and conductor each come in two variants: `…Roe` ("rest of Europe",
+IEC) and `…Uk` (BS 7671). Which one is used depends on the region of the project.
+
+| Record | IEC variant (`…Roe`) | UK variant (`…Uk`) |
+|---|---|---|
+| Protective device | `typeRoe`, `nrOfPhases`, `currentRating` | `typeUk`, `ratedCurrent`, `bsEN`, `breakingCap`, `maxPermittedZs` |
+| RCD | `typeRoe`, `nominalCurrent`, `nominalTripCurrent` | `bsEN`, `typeUk`, `rating`, `rcdIdeltaN` |
+| Conductor | `typeRoe`, `numberOfWires`, `cpcMm2` | `typeUk`, `refMethod`, `numberOfPoints`, `liveMm2`, `cpcMm2` |
+
+### Labels vs. actual test classification
+
+1. **`Circuit.circuitDescription.rcd.rcdRoe.typeRoe`** is a free string, used only as a
+   label for reports. It does not define a test procedure. Values seen in real projects:
+   `"RDC-DD"`, `"RCD/FI A"`, `"RCD/FI B"`.
+
+2. **`Result.parameters[]`** of the tests `RCD Time`, `RCD Ramp` and `RCD Current` holds the
+   classification the tester actually used for each single measurement:
+
+   | Parameter | Values seen | Meaning |
+   |---|---|---|
+   | `RCD Type` | `AC`, `A`, `B`, `RDC-DD` | RCD characteristic tested |
+   | `RCD Current` | e.g. `30 mA`, `6 mA` | Rated residual current of the test |
+   | `RCD Polarity` | `0°`, `180°` | Positive or negative half-wave |
+   | `RCD Current Multiplier` | `x0.5`, `x1`, `x5` (fixed `6mA` for `RDC-DD`) | Multiple of the rated current |
+
+   These values are set by the firmware. Observed on a 1674 FC with firmware 1.1.1: a circuit
+   labelled **type B** automatically runs an additional full AC sub-test (x0.5/x1/x5, both
+   polarities) during `RCD Time`, i.e. the backward compatibility check required by
+   IEC 60364-6. `RDC-DD` (pulsed 6 mA DC, typical for EV chargers) runs as a separate, simpler
+   test without the multiplier matrix.
+
+   Whether further types such as `F` or `B+` occur is not known yet; measurement data only
+   shows what was actually tested.
+
+### EV chargers (wallboxes)
+
+The tester has **no combined EV charger test**. A typical wallbox installation is protected by an
+RCD type A plus a 6 mA DC fault current detection (RDC-DD, IEC 62955), either as a separate device
+or built into the charger. The tester treats `RDC-DD` as a protection device type of its own, next
+to `RCD/FI A`: one circuit (or test point) can only carry one of them. To test both, a circuit
+has to be defined twice, once with RCD type A and once with RDC-DD 6 mA. Observed with firmware
+1.1.1; whether 1.3.x changes this is not known yet.
+
+Recommendation for clients: model a wallbox as **one** logical test object. When writing the
+project, create the two nodes (RCD type A and RDC-DD 6 mA) automatically, with names that link
+them (e.g. `WB1 RCD A` and `WB1 RDC-DD`). When reading results back, merge both into one EV
+charger test in the report.
+
+### Test slots: `Test.function` and `Test.templateColumnName`
+
+When writing a project, the client creates empty `Test` entries (`results: []`) for each
+distribution board, circuit and test point. They define which measurements the tester offers
+in form mode at that node and where it stores the results. `function` is the tester function,
+`templateColumnName` the column of the report template.
+
+Values of the British template (`region = "United_Kingdom"`,
+`inspectionTemplateReference = "BS7671-2022"`), as sent by
+[kylewismith/fluke-usb](https://github.com/kylewismith/fluke-usb):
+
+| Level | `function` | `templateColumnName` |
+|---|---|---|
+| Distribution board | `Loop No Trip` | `Zdb` |
+| Distribution board | `Checkmark` | `Correct Polarity`, `Phase sequence`, `Correct SPD` |
+| Circuit | `Continuity` | `R1 (Line)`, `Rn (Neutral)`, `R2 (CPC)`, `(R1 + R2)`, `(R2)` |
+| Circuit | `Insulation Resistance` | `Live - Live`, `Live - Earth` |
+| Circuit | `Checkmark` | `Correct Polarity`, `Test button` |
+| Circuit | `Loop No Trip` | `Zs` |
+| Circuit | `RCD Time` | `Disconnection Time` |
+| Circuit | `AFDD` | `AFDD test button` |
+| both | `Other` | `Other` |
+
+The values for the European template (IEC/HD 60364-6) are **not confirmed yet**: `region`,
+`inspectionTemplateReference`, `certificateType` and the list of `templateColumnName`s. The
+way to find them: create a project with region Europe on the tester, add a typical circuit
+(e.g. MCB B16, RCD type A 30 mA, 3 × 1.5 mm²), measure it in form mode and read it back with
+`QRP`.
+
+## Limits when writing
+
+According to Fluke knowledge base article KA-04327 (firmware 1.1.1 and later), one project
+holds at most:
+
+| Level | Limit |
+|---|---|
+| Distribution boards | 5 |
+| Circuits per distribution board | 50 |
+| Test points per circuit | 20 |
+| Nodes in total (boards + circuits) | 3000 |
+
+A client should check this before `QWP` and split large installations into several projects.
+
+Observed by an independent implementation, not confirmed here: `projectCode` should be
+numeric (up to 9 digits); `projectName` is shortened to 30 characters, circuit and test point
+names to 20.
+
+## Firmware notes
+
+- Firmware updates are SWUpdate containers (`Fluke-167x-<version>.swu`). The tester runs an
+  embedded Linux and keeps its data in an SQLite database; the Avro data on the serial link
+  is an export of it.
+- Fluke release notes: firmware 1.1.1 changed how projects are stored, 1.2.0 may delete
+  existing projects during the update, 1.3.0 improved the stability of sending projects to
+  the tester.
+- The Python implementation was verified with firmware 1.1.1 (protocol version 2).
+
+## Open points
+
+- [ ] Verify the read commands with firmware 1.3.x and note the protocol version.
+- [ ] Find the European values for `region`, `inspectionTemplateReference`, `certificateType`, `templateColumnName`.
+- [ ] Collect valid values for `ProtectiveDeviceRoe.typeRoe`, `ConductorRoe.typeRoe`, `systemType`, `nrOfPhases`.
+- [ ] Test `QWP` with a throwaway project (back up all projects with `QRP` first).
+- [ ] Test `QDP`.
+- [ ] Record real sessions (anonymised) as fixtures in [`fixtures/`](fixtures/).
+- [ ] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test.
+- [ ] Bluetooth: check whether the 1674 FC offers a serial port profile at all.

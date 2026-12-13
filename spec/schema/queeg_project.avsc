@@ -1,0 +1,810 @@
+{
+  "name": "QueegProject",
+  "namespace": "Queeg",
+  "type": "record",
+  "fields": [
+    {
+      "name": "data",
+      "type": {
+        "name": "ProjectData",
+        "namespace": "Queeg",
+        "type": "record",
+        "fields": [
+          {
+            "name": "version",
+            "type": "string"
+          },
+          {
+            "name": "projects",
+            "type": {
+              "type": "array",
+              "items": {
+                "name": "Projects",
+                "namespace": "Queeg",
+                "type": "record",
+                "fields": [
+                  {
+                    "name": "projectCode",
+                    "type": "string"
+                  },
+                  {
+                    "name": "projectName",
+                    "type": "string"
+                  },
+                  {
+                    "name": "projectId",
+                    "type": "string"
+                  },
+                  {
+                    "name": "inspectionTemplateReference",
+                    "type": "string"
+                  },
+                  {
+                    "name": "region",
+                    "type": "string"
+                  },
+                  {
+                    "name": "creationDate",
+                    "type": "long"
+                  },
+                  {
+                    "name": "lastUpdateTimestamp",
+                    "type": "long"
+                  },
+                  {
+                    "name": "lastUpdateMeasurementTimestamp",
+                    "type": "long"
+                  },
+                  {
+                    "name": "projectDescription",
+                    "type": {
+                      "name": "ProjectDescription",
+                      "namespace": "Queeg",
+                      "type": "record",
+                      "fields": [
+                        {
+                          "name": "projectDescriptionId",
+                          "type": "string"
+                        },
+                        {
+                          "name": "certificateType",
+                          "type": "string"
+                        },
+                        {
+                          "name": "status",
+                          "type": "string"
+                        },
+                        {
+                          "name": "orderNo",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "client",
+                    "type": {
+                      "name": "Client",
+                      "namespace": "Queeg",
+                      "type": "record",
+                      "fields": [
+                        {
+                          "name": "code",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "name": "clientId",
+                          "type": "string"
+                        },
+                        {
+                          "name": "lastUpdateTimestamp",
+                          "type": "long"
+                        },
+                        {
+                          "name": "address",
+                          "type": {
+                            "name": "Address",
+                            "namespace": "Queeg",
+                            "type": "record",
+                            "fields": [
+                              {
+                                "name": "addressId",
+                                "type": "string"
+                              },
+                              {
+                                "name": "street",
+                                "type": "string"
+                              },
+                              {
+                                "name": "city",
+                                "type": "string"
+                              },
+                              {
+                                "name": "postalCode",
+                                "type": "string"
+                              },
+                              {
+                                "name": "country",
+                                "type": "string"
+                              },
+                              {
+                                "name": "gpsData",
+                                "type": "string"
+                              },
+                              {
+                                "name": "contactPerson",
+                                "type": "string"
+                              },
+                              {
+                                "name": "email",
+                                "type": "string"
+                              },
+                              {
+                                "name": "phone",
+                                "type": "string"
+                              },
+                              {
+                                "name": "fax",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "site",
+                    "type": {
+                      "name": "Site",
+                      "namespace": "Queeg",
+                      "type": "record",
+                      "fields": [
+                        {
+                          "name": "code",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        },
+                        {
+                          "name": "siteId",
+                          "type": "string"
+                        },
+                        {
+                          "name": "lastUpdateTimestamp",
+                          "type": "long"
+                        },
+                        {
+                          "name": "address",
+                          "type": "Queeg.Address"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "visualChecks",
+                    "type": {
+                      "name": "VisualChecks",
+                      "namespace": "Queeg",
+                      "type": "record",
+                      "fields": [
+                        {
+                          "name": "lastUpdateTimestamp",
+                          "type": "long"
+                        },
+                        {
+                          "name": "predefined",
+                          "type": {
+                            "type": "array",
+                            "items": {
+                              "name": "Predefined",
+                              "namespace": "Queeg",
+                              "type": "record",
+                              "fields": [
+                                {
+                                  "name": "name",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "singleVisualValue",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "textNotesPredefined",
+                                  "type": {
+                                    "type": "array",
+                                    "items": {
+                                      "name": "TextNote",
+                                      "namespace": "Queeg",
+                                      "type": "record",
+                                      "fields": [
+                                        {
+                                          "name": "textNoteId",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "textDescription",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "textNoteTimestamp",
+                                          "type": "long"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "name": "custom",
+                          "type": {
+                            "type": "array",
+                            "items": {
+                              "name": "Custom",
+                              "namespace": "Queeg",
+                              "type": "record",
+                              "fields": [
+                                {
+                                  "name": "name",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "singleVisualValue",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "textNotesCustom",
+                                  "type": {
+                                    "type": "array",
+                                    "items": "Queeg.TextNote"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "distributionBoards",
+                    "type": {
+                      "type": "array",
+                      "items": {
+                        "name": "DistributionBoard",
+                        "namespace": "Queeg",
+                        "type": "record",
+                        "fields": [
+                          {
+                            "name": "code",
+                            "type": "string"
+                          },
+                          {
+                            "name": "name",
+                            "type": "string"
+                          },
+                          {
+                            "name": "distributionBoardId",
+                            "type": "string"
+                          },
+                          {
+                            "name": "lastUpdateTimestamp",
+                            "type": "long"
+                          },
+                          {
+                            "name": "distributionBoardDescription",
+                            "type": {
+                              "name": "DistributionBoardDescription",
+                              "namespace": "Queeg",
+                              "type": "record",
+                              "fields": [
+                                {
+                                  "name": "distributionNumber",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "suppliedFrom",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "systemType",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "nrOfPhases",
+                                  "type": "string"
+                                },
+                                {
+                                  "name": "distributionBoardProtectiveDevice",
+                                  "type": {
+                                    "name": "ProtectiveDevice",
+                                    "namespace": "Queeg",
+                                    "type": "record",
+                                    "fields": [
+                                      {
+                                        "name": "protectiveDeviceRoe",
+                                        "type": {
+                                          "name": "ProtectiveDeviceRoe",
+                                          "namespace": "Queeg",
+                                          "type": "record",
+                                          "fields": [
+                                            {
+                                              "name": "typeRoe",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "nrOfPhases",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "currentRating",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "name": "protectiveDeviceUk",
+                                        "type": {
+                                          "name": "ProtectiveDeviceUK",
+                                          "namespace": "Queeg",
+                                          "type": "record",
+                                          "fields": [
+                                            {
+                                              "name": "typeUk",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "ratedCurrent",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "bsEN",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "breakingCap",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "name": "maxPermittedZs",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "locationTagDistributionBoard",
+                                  "type": {
+                                    "name": "LocationTag",
+                                    "namespace": "Queeg",
+                                    "type": "record",
+                                    "fields": [
+                                      {
+                                        "name": "locationTagName",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "name": "locationTagDescription",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "spd",
+                            "type": {
+                              "name": "Spd",
+                              "namespace": "Queeg",
+                              "type": "record",
+                              "fields": [
+                                {
+                                  "name": "T1",
+                                  "type": "boolean"
+                                },
+                                {
+                                  "name": "T2",
+                                  "type": "boolean"
+                                },
+                                {
+                                  "name": "T3",
+                                  "type": "boolean"
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "name": "distributionBoardTextNotes",
+                            "type": {
+                              "type": "array",
+                              "items": "Queeg.TextNote"
+                            }
+                          },
+                          {
+                            "name": "distributionBoardTests",
+                            "type": {
+                              "type": "array",
+                              "items": {
+                                "name": "Test",
+                                "namespace": "Queeg",
+                                "type": "record",
+                                "fields": [
+                                  {
+                                    "name": "function",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "templateColumnName",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "results",
+                                    "type": {
+                                      "type": "array",
+                                      "items": {
+                                        "name": "Result",
+                                        "namespace": "Queeg",
+                                        "type": "record",
+                                        "fields": [
+                                          {
+                                            "name": "toolSerialNumber",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "toolModelNumber",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "resultId",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "timestamp",
+                                            "type": "long"
+                                          },
+                                          {
+                                            "name": "name",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "value",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "unit",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "unitPrefix",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "limit",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "resultStatus",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "status",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "subResults",
+                                            "type": {
+                                              "type": "array",
+                                              "items": {
+                                                "name": "SubResult",
+                                                "namespace": "Queeg",
+                                                "type": "record",
+                                                "fields": [
+                                                  {
+                                                    "name": "name",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "name": "value",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "name": "unit",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "name": "unitPrefix",
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "name": "parameters",
+                                            "type": {
+                                              "type": "array",
+                                              "items": {
+                                                "name": "Parameter",
+                                                "namespace": "Queeg",
+                                                "type": "record",
+                                                "fields": [
+                                                  {
+                                                    "name": "name",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "name": "value",
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "name": "circuits",
+                            "type": {
+                              "type": "array",
+                              "items": {
+                                "name": "Circuit",
+                                "namespace": "Queeg",
+                                "type": "record",
+                                "fields": [
+                                  {
+                                    "name": "code",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "name",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "circuitId",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "name": "lastUpdateTimestamp",
+                                    "type": "long"
+                                  },
+                                  {
+                                    "name": "circuitDescription",
+                                    "type": {
+                                      "name": "CircuitDescription",
+                                      "namespace": "Queeg",
+                                      "type": "record",
+                                      "fields": [
+                                        {
+                                          "name": "circuitNumber",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "name": "locationTagCircuit",
+                                          "type": "Queeg.LocationTag"
+                                        },
+                                        {
+                                          "name": "protectiveDevice",
+                                          "type": "Queeg.ProtectiveDevice"
+                                        },
+                                        {
+                                          "name": "rcd",
+                                          "type": {
+                                            "name": "Rcd",
+                                            "namespace": "Queeg",
+                                            "type": "record",
+                                            "fields": [
+                                              {
+                                                "name": "rcdRoe",
+                                                "type": {
+                                                  "name": "RcdRoe",
+                                                  "namespace": "Queeg",
+                                                  "type": "record",
+                                                  "fields": [
+                                                    {
+                                                      "name": "typeRoe",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "nominalCurrent",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "nominalTripCurrent",
+                                                      "type": "string"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "name": "rcdUk",
+                                                "type": {
+                                                  "name": "RcdUK",
+                                                  "namespace": "Queeg",
+                                                  "type": "record",
+                                                  "fields": [
+                                                    {
+                                                      "name": "bsEN",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "typeUk",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "rating",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "rcdIdeltaN",
+                                                      "type": "string"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "conductor",
+                                          "type": {
+                                            "name": "Conductor",
+                                            "namespace": "Queeg",
+                                            "type": "record",
+                                            "fields": [
+                                              {
+                                                "name": "conductorRoe",
+                                                "type": {
+                                                  "name": "ConductorRoe",
+                                                  "namespace": "Queeg",
+                                                  "type": "record",
+                                                  "fields": [
+                                                    {
+                                                      "name": "typeRoe",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "numberOfWires",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "cpcMm2",
+                                                      "type": "string"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              {
+                                                "name": "conductorUk",
+                                                "type": {
+                                                  "name": "ConductorUk",
+                                                  "namespace": "Queeg",
+                                                  "type": "record",
+                                                  "fields": [
+                                                    {
+                                                      "name": "typeUk",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "refMethod",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "numberOfPoints",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "liveMm2",
+                                                      "type": "string"
+                                                    },
+                                                    {
+                                                      "name": "cpcMm2",
+                                                      "type": "string"
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "name": "description",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "name": "circuitTextNotes",
+                                    "type": {
+                                      "type": "array",
+                                      "items": "Queeg.TextNote"
+                                    }
+                                  },
+                                  {
+                                    "name": "circuitTests",
+                                    "type": {
+                                      "type": "array",
+                                      "items": "Queeg.Test"
+                                    }
+                                  },
+                                  {
+                                    "name": "testPoints",
+                                    "type": {
+                                      "type": "array",
+                                      "items": {
+                                        "name": "TestPoint",
+                                        "namespace": "Queeg",
+                                        "type": "record",
+                                        "fields": [
+                                          {
+                                            "name": "code",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "name",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "testPointId",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "name": "lastUpdateTimestamp",
+                                            "type": "long"
+                                          },
+                                          {
+                                            "name": "testPointTextNotes",
+                                            "type": {
+                                              "type": "array",
+                                              "items": "Queeg.TextNote"
+                                            }
+                                          },
+                                          {
+                                            "name": "testPointTests",
+                                            "type": {
+                                              "type": "array",
+                                              "items": "Queeg.Test"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

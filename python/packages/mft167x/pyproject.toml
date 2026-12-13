@@ -1,0 +1,42 @@
+[project]
+name = "mft167x"
+version = "0.0.0"
+description = "Python library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers (an alternative to TruTest)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Daniel Glaser" }]
+requires-python = ">=3.10"
+keywords = ["fluke", "1674", "1673", "1672", "installation tester", "multifunction tester", "MFT", "VDE 0100-600", "IEC 60364-6", "TruTest"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Manufacturing",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Hardware",
+]
+dependencies = [
+    "pyserial>=3.5",
+    "fastavro>=1.9",
+    "click>=8.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/the78mole/mft167x"
+Repository = "https://github.com/the78mole/mft167x"
+Issues = "https://github.com/the78mole/mft167x/issues"
+Protocol = "https://github.com/the78mole/mft167x/blob/main/spec/protocol.md"
+
+[project.scripts]
+mft167x = "mft167x.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mft167x"]

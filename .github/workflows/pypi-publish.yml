@@ -1,0 +1,234 @@
+# Release workflow for the Python packages.
+#
+# Every push to main that touches python/ creates a new version (tag py/vX.Y.Z),
+# a GitHub release and publishes to PyPI via Trusted Publishing (OIDC).
+# The PyPI Trusted Publisher must point at this exact file name
+# (pypi-publish.yml) and the environment "pypi". Keep the publish step in
+# this file - OIDC publishing does not work from a reusable workflow.
+
+name: Python Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'python/**'
+      - '.github/workflows/pypi-publish.yml'
+  workflow_dispatch:
+    inputs:
+      publish_target:
+        description: 'Publish target'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - pypi-only
+          - none
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --all-packages
+
+      - name: Lint and test
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest --cov --cov-fail-under=80
+
+  version:
+    name: Calculate Version
+    needs: [test]
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      version_tag: ${{ steps.semver.outputs.version_tag }}
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Calculate semantic version
+      id: semver
+      uses: paulhatch/semantic-version@v6
+      with:
+        tag_prefix: "py/v"
+        change_path: "python"
+        major_pattern: "/(feat|fix|refactor)!:/"
+        minor_pattern: "/^feat:/"
+        version_format: "${major}.${minor}.${patch}"
+        bump_each_commit: true
+        search_commit_body: true
+
+    - name: Show version
+      run: |
+        echo "Version: ${{ steps.semver.outputs.version }}"
+        echo "Version Tag: ${{ steps.semver.outputs.version_tag }}"
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 📦 Neue Version berechnet
+
+        **Version:** \`${{ steps.semver.outputs.version }}\`
+        **Git-Tag:** \`${{ steps.semver.outputs.version_tag }}\`
+        EOF
+
+  create-release:
+    name: Create GitHub Release
+    needs: [version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Create Release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh release create ${{ needs.version.outputs.version_tag }} \
+          --target ${{ github.sha }} \
+          --title "mft167x (Python) ${{ needs.version.outputs.version }}" \
+          --notes "## mft167x (Python) ${{ needs.version.outputs.version }}
+
+        Python library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers.
+
+        ### Installation
+
+        \`\`\`bash
+        uv tool install mft167x==${{ needs.version.outputs.version }}
+        \`\`\`
+        " \
+          --latest
+
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🏷️ GitHub Release erstellt
+
+        **Release:** [${{ needs.version.outputs.version_tag }}](https://github.com/${{ github.repository }}/releases/tag/${{ needs.version.outputs.version_tag }})
+        EOF
+
+  build-mft167x:
+    name: Build mft167x distribution
+    needs: [version]
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       (github.event.inputs.publish_target == 'all' || github.event.inputs.publish_target == 'pypi-only'))
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+
+    - name: Install build dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install build twine
+
+    - name: Set package version
+      working-directory: python/packages/mft167x
+      run: |
+        python3 -c "
+        import re, pathlib
+        path = pathlib.Path('pyproject.toml')
+        text = path.read_text()
+        new_text, count = re.subn(r'(?m)^version = \"[^\"]*\"', 'version = \"${{ needs.version.outputs.version }}\"', text, count=1)
+        assert count == 1, 'expected exactly one version = \"...\" line in [project]'
+        path.write_text(new_text)
+        "
+        grep '^version = ' pyproject.toml
+
+    - name: Build package
+      working-directory: python/packages/mft167x
+      run: python -m build
+
+    - name: Check distribution
+      working-directory: python/packages/mft167x
+      run: |
+        twine check dist/*
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🔨 mft167x Build
+
+        **Version:** \`${{ needs.version.outputs.version }}\`
+        \`\`\`
+        $(ls -lh dist/)
+        \`\`\`
+        EOF
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: mft167x-dist
+        path: python/packages/mft167x/dist/
+
+  publish-mft167x-to-pypi:
+    name: Publish mft167x to PyPI
+    needs: [version, build-mft167x]
+    runs-on: ubuntu-latest
+
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mft167x
+
+    permissions:
+      id-token: write
+
+    steps:
+    - name: Download distributions
+      uses: actions/download-artifact@v8
+      with:
+        name: mft167x-dist
+        path: dist/
+
+    - name: Publish to PyPI
+      uses: pypa/gh-action-pypi-publish@release/v1
+
+    - name: Add PyPI Summary
+      run: |
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🚀 mft167x PyPI Veröffentlichung
+
+        **Package:** [mft167x](https://pypi.org/project/mft167x/)
+        **Version:** \`${{ needs.version.outputs.version }}\`
+        EOF
+
+  summary:
+    name: Release Summary
+    needs: [version, create-release, build-mft167x, publish-mft167x-to-pypi]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Create Summary
+      run: |
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🎉 Release Workflow Abgeschlossen
+
+        **Version:** \`${{ needs.version.outputs.version }}\`
+        **Git Tag:** \`${{ needs.version.outputs.version_tag }}\`
+
+        ### Status
+
+        - GitHub Release: ${{ needs.create-release.result == 'success' && '✅' || '❌' }}
+        - PyPI Publish: ${{ needs.publish-mft167x-to-pypi.result == 'success' && '✅' || needs.publish-mft167x-to-pypi.result == 'skipped' && '⏭️' || '❌' }}
+        EOF
