@@ -94,8 +94,9 @@ Energy the tester advertises as `1674FC` and offers:
 | `b6981809-7562-11e2-b50d-00163e46f8fe` (advertised) | `b698293f-…` (read, write without response, notify, indicate), `b6982940-…` (read, write, notify, indicate) |
 
 The two vendor services belong to Fluke Connect. They form a two-way channel, but it is not a
-serial port profile, and it is not known yet whether the commands of this document work over
-it.
+serial port profile, and the commands of this document do **not** work over it: writing
+`ID\r` to `b6982940-…` only produced the two-byte notification `03 86` on `b698293f-…`, no text
+answer. Fluke Connect uses its own binary protocol there, which is not described here.
 
 ## Command set
 
@@ -293,6 +294,12 @@ Values seen in real projects (region `International`): protective device `typeRo
 `H07V-U`; `systemType` `TN-S`, `TN-C-S`; `nrOfPhases` of a board `3-phase 4-wires`,
 `3-phase 3-wires`. Whether these are fixed lists on the tester or free text is not known yet.
 
+A project created with firmware 1.3.1 writes some of these differently than the older
+projects: RCD `typeRoe` `RCD-A` (older: `RCD/FI A`), `nominalCurrent` `40 A` and
+`nominalTripCurrent` `30 mA` with units (older: `40`, `30`), and a board protective device
+`typeRoe` of `Custom`. Clients should accept both spellings and parse numbers with an
+optional unit.
+
 ### Labels vs. actual test classification
 
 1. **`Circuit.circuitDescription.rcd.rcdRoe.typeRoe`** is a free string, used only as a
@@ -308,6 +315,10 @@ Values seen in real projects (region `International`): protective device `typeRo
    | `RCD Current` | e.g. `30 mA`, `6 mA` | Rated residual current of the test |
    | `RCD Polarity` | `0°`, `180°` | Positive or negative half-wave |
    | `RCD Current Multiplier` | `x0.5`, `x1`, `x5` (fixed `6mA` for `RDC-DD`) | Multiple of the rated current |
+
+   Loop tests carry `Line Pair` (`L-N`, `L-PE`), `Zmax` (`Zmax OFF`), `Loop Resolution` and,
+   new with firmware 1.3.1, `Wire Count` (seen: `EV OFF`), presumably a switch for a loop
+   test mode for EV chargers.
 
    These values are set by the firmware. Observed on a 1674 FC with firmware 1.1.1: a circuit
    labelled **type B** automatically runs an additional full AC sub-test (x0.5/x1/x5, both
@@ -325,7 +336,8 @@ RCD type A plus a 6 mA DC fault current detection (RDC-DD, IEC 62955), either as
 or built into the charger. The tester treats `RDC-DD` as a protection device type of its own, next
 to `RCD/FI A`: one circuit (or test point) can only carry one of them. To test both, a circuit
 has to be defined twice, once with RCD type A and once with RDC-DD 6 mA. Observed with firmware
-1.1.1; whether 1.3.x changes this is not known yet.
+1.1.1 and still the same in 1.3.1: the device offers RCD type A and RDC-DD only as separate
+choices.
 
 Recommendation for clients: model a wallbox as **one** logical test object. When writing the
 project, create the two nodes (RCD type A and RDC-DD 6 mA) automatically, with names that link
@@ -380,11 +392,12 @@ appears on distribution boards and `AFDD` and `Voltage Drop` only on circuits:
 `certificateType` values seen in these projects: `Intitial verification` (spelled like this by
 the tester), `Periodic verification`, `Minor works`.
 
-The values for the European template (IEC/HD 60364-6) are **not confirmed yet**: `region`,
-`inspectionTemplateReference`, `certificateType` and the list of `templateColumnName`s. The
-way to find them: create a project with region Europe on the tester, add a typical circuit
-(e.g. MCB B16, RCD type A 30 mA, 3 × 1.5 mm²), measure it in form mode and read it back with
-`QRP`.
+A project created on the tester with firmware 1.3.1 and the region set to Germany reads back
+as `region = "Germany"` with `inspectionTemplateReference = "IEC 60364-6"` and **exactly the
+same** `function` / `templateColumnName` set as above, on distribution boards, circuits and
+test points alike. So for European countries only `region` changes; the template is the IEC
+one. Further country names (other than `International`, `Germany` and `United_Kingdom`) have
+not been read yet.
 
 ## Limits when writing
 
@@ -419,11 +432,12 @@ names to 20.
 ## Open points
 
 - [x] Verify the read commands with firmware 1.3.x and note the protocol version.
-- [ ] Find the European values for `region`, `inspectionTemplateReference`, `certificateType`, `templateColumnName`.
+- [x] Find the European values for `region`, `inspectionTemplateReference`, `certificateType`, `templateColumnName` (Germany checked).
 - [ ] Collect valid values for `ProtectiveDeviceRoe.typeRoe`, `ConductorRoe.typeRoe`, `systemType`, `nrOfPhases`.
 - [ ] Test `QWP` with a throwaway project (back up all projects with `QRP` first).
 - [ ] Test `QDP`.
 - [ ] Record real sessions (anonymised) as fixtures in [`fixtures/`](fixtures/).
-- [ ] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test.
+- [x] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test (it does not, 1.3.1).
+- [ ] Find out what the loop test parameter `Wire Count` (`EV OFF`) of firmware 1.3.1 switches.
 - [x] Bluetooth: check whether the 1674 FC offers a serial port profile at all (it does not).
-- [ ] Bluetooth: check whether the commands work over the Fluke Connect BLE characteristics.
+- [x] Bluetooth: check whether the commands work over the Fluke Connect BLE characteristics (they do not).
