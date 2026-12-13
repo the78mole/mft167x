@@ -55,6 +55,10 @@ PID = 0104
 `1D6B` is the vendor ID of the Linux Foundation, used by generic USB gadgets, so this pair
 is not globally unique. A client should always confirm the device with the `ID` command.
 
+The device is a composite gadget. With firmware 1.3.1 it shows interface 0/1 as an RNDIS
+network adapter (Linux driver `rndis_host`, no IP address is offered) and interface 2 as the
+CDC-ACM serial port (product string `FLK-167x Series`). Only the serial port is used here.
+
 ### Operating systems and browsers
 
 - **Linux:** the kernel driver `cdc_acm` creates `/dev/ttyACM<n>`. The user needs access to
@@ -78,9 +82,20 @@ is not globally unique. A client should always confirm the device with the `ID` 
 ### Bluetooth
 
 The same command set is expected to work over a Bluetooth serial port, with the port
-selected manually because there is no VID/PID. The user manual only lists "BLE for Fluke
-Connect" and "USB for TruTest", so whether the 1674 FC offers a classic serial port profile
-at all is still **unverified**.
+selected manually because there is no VID/PID. Checked on a 1674 FC with firmware 1.3.1 and
+Fluke Connect switched on: there is **no Bluetooth serial port**. The radio is dual mode, but
+classic Bluetooth only offers the PnP information record (no RFCOMM / SPP). Over Bluetooth Low
+Energy the tester advertises as `1674FC` and offers:
+
+| Service | Characteristics |
+|---|---|
+| Device Information (`180A`) | model `FLUKE1674FC`, serial number, firmware, hardware revision, manufacturer `Fluke Mfg Co.` |
+| `b6981801-7562-11e2-b50d-00163e46f8fe` | `b698290e-…` (write without response, notify, indicate) |
+| `b6981809-7562-11e2-b50d-00163e46f8fe` (advertised) | `b698293f-…` (read, write without response, notify, indicate), `b6982940-…` (read, write, notify, indicate) |
+
+The two vendor services belong to Fluke Connect. They form a two-way channel, but it is not a
+serial port profile, and it is not known yet whether the commands of this document work over
+it.
 
 ## Command set
 
@@ -112,16 +127,17 @@ Split the response at `\r`: part 0 is the ACK (`0`), part 1 a comma-separated li
 | Field | Content | Example |
 |---|---|---|
 | 0 | Model name | `FLUKE1674FC` |
-| 1 | Firmware version | `1.1.1` |
-| 2 | Protocol version | `2` |
+| 1 | Firmware version | `1.1.1`, `1.3.1` |
+| 2 | Protocol version | `2` (firmware 1.1.1), `5` (firmware 1.3.1) |
 | 3 | unknown | `1` |
-| 4 | unknown | – |
+| 4 | Hardware revision (the same value appears as "Hardware Revision String" in the Bluetooth device information) | – |
 | 5 | Serial number (same value as `toolSerialNumber` in measurement results) | – |
 
 Known model names, after removing spaces and upper-casing: `FLUKE1672`, `FLUKE1673FC`,
-`FLUKE1674FC`. Protocol versions up to 4 are expected; reading projects needs at least
-version 2. Field positions 3 to 5 were verified on a 1674 FC with firmware 1.1.1 and
-protocol version 2 only.
+`FLUKE1674FC`. Reading projects needs at least protocol version 2. Seen so far: version 2
+with firmware 1.1.1 and version 5 with firmware 1.3.1, both on a 1674 FC. The read commands
+(`ID`, `RLP`, `QRP`, `XG`) and the Avro schema are unchanged between the two; a client should
+not reject higher protocol versions.
 
 ### `RLP` – read the project list
 
@@ -272,6 +288,11 @@ IEC) and `…Uk` (BS 7671). Which one is used depends on the region of the proje
 | RCD | `typeRoe`, `nominalCurrent`, `nominalTripCurrent` | `bsEN`, `typeUk`, `rating`, `rcdIdeltaN` |
 | Conductor | `typeRoe`, `numberOfWires`, `cpcMm2` | `typeUk`, `refMethod`, `numberOfPoints`, `liveMm2`, `cpcMm2` |
 
+Values seen in real projects (region `International`): protective device `typeRoe` `LS B`,
+`LS C`, `LS K`; RCD `typeRoe` `RCD/FI A`, `RCD/FI B`, `RDC-DD`; conductor `typeRoe` `NYM-J`,
+`H07V-U`; `systemType` `TN-S`, `TN-C-S`; `nrOfPhases` of a board `3-phase 4-wires`,
+`3-phase 3-wires`. Whether these are fixed lists on the tester or free text is not known yet.
+
 ### Labels vs. actual test classification
 
 1. **`Circuit.circuitDescription.rcd.rcdRoe.typeRoe`** is a free string, used only as a
@@ -334,6 +355,31 @@ Values of the British template (`region = "United_Kingdom"`,
 | Circuit | `AFDD` | `AFDD test button` |
 | both | `Other` | `Other` |
 
+Values of the international template (`region = "International"`,
+`inspectionTemplateReference = "IEC 60364-6"`), read from projects on a 1674 FC (firmware
+1.3.1). Distribution boards and circuits use the same set, except that `Earth Resistance` only
+appears on distribution boards and `AFDD` and `Voltage Drop` only on circuits:
+
+| `function` | `templateColumnName` |
+|---|---|
+| `Voltage` | `Voltage` |
+| `Continuity` | `Continuity` |
+| `Insulation Resistance` | `Riso` |
+| `Loop No Trip` | `Zi (NT)` |
+| `Loop Trip` | `Zi (HC)` |
+| `RCD Time` | `RCD-DeltaT` |
+| `RCD Ramp` | `RCD (ramp)` |
+| `Checkmark` | `Polarity (L-N)`, `RCD (test button)` |
+| `Phase Rotation` | `Phase Sequence` |
+| `Surge Protection Device` | `SPD` |
+| `Earth Resistance` (board only) | `Re` |
+| `AFDD` (circuit only) | `AFDD (test button)` |
+| `Voltage Drop` (circuit only) | `DeltaV` |
+| `Other` | `Other` |
+
+`certificateType` values seen in these projects: `Intitial verification` (spelled like this by
+the tester), `Periodic verification`, `Minor works`.
+
 The values for the European template (IEC/HD 60364-6) are **not confirmed yet**: `region`,
 `inspectionTemplateReference`, `certificateType` and the list of `templateColumnName`s. The
 way to find them: create a project with region Europe on the tester, add a typical circuit
@@ -366,15 +412,18 @@ names to 20.
 - Fluke release notes: firmware 1.1.1 changed how projects are stored, 1.2.0 may delete
   existing projects during the update, 1.3.0 improved the stability of sending projects to
   the tester.
-- The Python implementation was verified with firmware 1.1.1 (protocol version 2).
+- The Python implementation was verified with firmware 1.1.1 (protocol version 2) and, for the
+  read commands, with firmware 1.3.1 (protocol version 5). The embedded Avro schema of 1.3.1 is
+  identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
 
 ## Open points
 
-- [ ] Verify the read commands with firmware 1.3.x and note the protocol version.
+- [x] Verify the read commands with firmware 1.3.x and note the protocol version.
 - [ ] Find the European values for `region`, `inspectionTemplateReference`, `certificateType`, `templateColumnName`.
 - [ ] Collect valid values for `ProtectiveDeviceRoe.typeRoe`, `ConductorRoe.typeRoe`, `systemType`, `nrOfPhases`.
 - [ ] Test `QWP` with a throwaway project (back up all projects with `QRP` first).
 - [ ] Test `QDP`.
 - [ ] Record real sessions (anonymised) as fixtures in [`fixtures/`](fixtures/).
 - [ ] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test.
-- [ ] Bluetooth: check whether the 1674 FC offers a serial port profile at all.
+- [x] Bluetooth: check whether the 1674 FC offers a serial port profile at all (it does not).
+- [ ] Bluetooth: check whether the commands work over the Fluke Connect BLE characteristics.
