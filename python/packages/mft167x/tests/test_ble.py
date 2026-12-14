@@ -12,6 +12,7 @@ import pytest
 
 import mft167x.ble as ble_module
 from mft167x.ble import (
+    CLOCK_UUID,
     CONTROL_POINT_UUID,
     DATA_UUID,
     DOWNLOAD_SERVICE_UUID,
@@ -20,12 +21,15 @@ from mft167x.ble import (
     Mft167xBleClient,
     block_request,
     block_size_for_mtu,
+    clock_read_request,
+    clock_set_request,
     find_ble_device,
     find_ble_devices,
+    parse_clock,
     parse_size_reply,
     size_request,
 )
-from mft167x.protocol import ProtocolError
+from mft167x.protocol import ProtocolError, from_tester_seconds, to_tester_seconds
 from mft167x.transport import TransportError
 
 SCHEMA = {
@@ -152,9 +156,16 @@ def test_no_reply_times_out() -> None:
 
 
 class FakeBleTransport:
-    def __init__(self, exports: dict[bytes, bytes]) -> None:
+    def __init__(self, exports: dict[bytes, bytes], clock: int = 1797211374, accepts_time: bool = True) -> None:
         self.exports = exports
         self.closed = False
+        self.clock_value = clock
+        self.accepts_time = accepts_time
+
+    def clock(self, request: bytes) -> bytes:
+        if request[0] == 0x01 and self.accepts_time:
+            self.clock_value = struct.unpack_from("<Q", request, 1)[0]
+        return struct.pack("<Q", self.clock_value)
 
     def download(self, request: bytes) -> bytes:
         if request not in self.exports:
@@ -177,11 +188,33 @@ def test_client_reads_and_identifies() -> None:
         assert client.read_project("00000004")["data"]["filler"] == "x" * 10
         with pytest.raises(ProtocolError, match="project 'missing'"):
             client.read_project("missing")
-        with pytest.raises(ProtocolError, match="Bluetooth"):
-            client.read_time()
-        with pytest.raises(ProtocolError, match="Bluetooth"):
-            client.write_time()
+        assert client.read_time() == from_tester_seconds(1797211374)
+        client.write_time()
+        assert abs(transport.clock_value - to_tester_seconds()) <= 2
     assert transport.closed
+
+
+def test_clock_commands() -> None:
+    assert clock_read_request() == b"\x00"
+    assert clock_set_request(1797211374) == bytes.fromhex("01 ee 44 1f 6b 00 00 00 00")
+    assert parse_clock(bytes.fromhex("ee 44 1f 6b 00 00 00 00")) == 1797211374
+    with pytest.raises(ProtocolError, match="too short"):
+        parse_clock(b"\x01")
+
+
+def test_write_time_detects_ignored_value() -> None:
+    client = Mft167xBleClient(transport=FakeBleTransport({}, accepts_time=False))
+    with pytest.raises(ProtocolError, match="did not take"):
+        client.write_time()
+
+
+def test_clock_transport_error_becomes_protocol_error() -> None:
+    class NoClock(FakeBleTransport):
+        def clock(self, request: bytes) -> bytes:
+            raise TransportError("No clock notification")
+
+    with pytest.raises(ProtocolError, match="clock"):
+        Mft167xBleClient(transport=NoClock({})).read_time()
 
 
 def test_client_identify_without_version() -> None:
@@ -232,6 +265,7 @@ class FakeBleak:
     devices: ClassVar[list[tuple[str, str | None]]] = [("00:16:A4:00:00:01", "1674FC")]
     exports: ClassVar[dict[bytes, bytes]] = {}
     mtu = 512
+    clock = 1797211374
     connected: ClassVar[list[bool]] = []
 
     class _Device:
@@ -274,8 +308,13 @@ class FakeBleak:
             self.callbacks[uuid] = callback
 
         async def write_gatt_char(self, uuid: str, data: bytes, response: bool) -> None:
-            assert uuid == CONTROL_POINT_UUID
             assert response is False
+            if uuid == CLOCK_UUID:
+                if data[0] == 0x01:
+                    FakeBleak.clock = struct.unpack_from("<Q", data, 1)[0]
+                self.callbacks[CLOCK_UUID](None, bytearray(struct.pack("<Q", FakeBleak.clock)))
+                return
+            assert uuid == CONTROL_POINT_UUID
             control = self.callbacks[CONTROL_POINT_UUID]
             op = data[0]
             control(None, bytearray([0x01, op]))
@@ -297,6 +336,7 @@ def fake_bleak(monkeypatch: pytest.MonkeyPatch) -> type[FakeBleak]:
     FakeBleak.devices = [("00:16:A4:00:00:01", "1674FC")]
     FakeBleak.exports = {b"\x80": avro_export()}
     FakeBleak.mtu = 512
+    FakeBleak.clock = 1797211374
     FakeBleak.connected = []
     monkeypatch.setattr(ble_module, "_import_bleak", lambda: FakeBleak)
     return FakeBleak
@@ -320,6 +360,9 @@ def test_client_over_fake_bleak(fake_bleak: type[FakeBleak], mtu: int) -> None:
     fake_bleak.mtu = mtu
     with Mft167xBleClient(timeout=1.0) as client:
         assert client.identify().serial_number == "6952014"
+        assert client.read_time() == from_tester_seconds(1797211374)
+        client.write_time()
+        assert abs(fake_bleak.clock - to_tester_seconds()) <= 2
         with pytest.raises(ProtocolError, match="rejected"):
             client.read_project("nope")
     assert fake_bleak.connected == [True, False]

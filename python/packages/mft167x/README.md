@@ -26,9 +26,9 @@ uv tool install "mft167x[ble]"
 uv add "mft167x[ble]"
 ```
 
-Bluetooth has to be switched on in the tester's settings. Over Bluetooth only reading is
-possible: `identify`, `list-projects` and `read-project`. The clock and writing or deleting
-projects need USB.
+Bluetooth has to be switched on in the tester's settings. Over Bluetooth `identify`,
+`list-projects`, `read-project`, `get-time` and `set-time` work; writing or deleting projects
+needs USB.
 
 ## CLI
 
@@ -71,7 +71,7 @@ with Mft167xClient(find_serial_port()) as tester:
     project = tester.read_project("00000004")
 ```
 
-Over Bluetooth Low Energy `Mft167xBleClient` offers the same read methods:
+Over Bluetooth Low Energy `Mft167xBleClient` offers the same read and clock methods:
 
 ```python
 from mft167x import Mft167xBleClient, find_ble_devices
@@ -94,6 +94,7 @@ with Mft167xBleClient() as tester:  # or Mft167xBleClient("00:16:A4:12:34:56")
 | `QWP` | Write project | 🚧 planned |
 | `QDP` | Delete project | 🚧 planned |
 | BLE download | List and read projects over Bluetooth Low Energy | ✅ verified on hardware |
+| BLE clock | Read / set clock over Bluetooth Low Energy | ✅ verified on hardware |
 
 Verified on a 1674 FC with firmware 1.1.1 (protocol version 2) and 1.3.1 (protocol version 5);
-the Bluetooth download with firmware 1.3.1.
+the Bluetooth functions with firmware 1.3.1.

@@ -245,9 +245,12 @@ def test_ble_and_port_are_exclusive() -> None:
 
 
 @pytest.mark.usefixtures("fake_ble")
-@pytest.mark.parametrize("command", [["get-time"], ["set-time", "--yes"]])
-def test_clock_is_usb_only(command: list[str]) -> None:
-    result = run("--ble", *command)
-    assert result.exit_code == 1
-    assert "not available over Bluetooth" in result.output
-    assert FakeBleClient.opened_with == []
+def test_clock_over_ble() -> None:
+    result = run("--ble", "get-time")
+    assert result.exit_code == 0
+    assert "2026-12-13 22:00:00" in result.output
+
+    result = run("--ble", "set-time", "--yes")
+    assert result.exit_code == 0
+    assert FakeClient.time_written
+    assert FakeBleClient.opened_with == [None, None]

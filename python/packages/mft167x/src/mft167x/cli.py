@@ -17,13 +17,12 @@ from mft167x.transport import TransportError, find_serial_port
 @click.option(
     "--port",
     default=None,
-    help="Serial port (e.g. COM3 or /dev/ttyACM0). Default: auto-detect by USB VID/PID "
-    "(does not work over Bluetooth - give the port explicitly there).",
+    help="Serial port of the USB connection (e.g. COM3 or /dev/ttyACM0). Default: auto-detect by USB VID/PID.",
 )
 @click.option(
     "--ble",
     is_flag=True,
-    help="Connect over Bluetooth Low Energy instead of USB (read-only: identify, list-projects, read-project).",
+    help="Connect over Bluetooth Low Energy instead of USB (all commands except writing / deleting projects).",
 )
 @click.option(
     "--address",
@@ -60,11 +59,6 @@ def _open_client(ctx: click.Context) -> Any:
     return Mft167xClient(port, timeout=ctx.obj["timeout"])
 
 
-def _require_usb(ctx: click.Context, what: str) -> None:
-    if ctx.obj["ble"]:
-        raise click.ClickException(f"{what} is not available over Bluetooth. Use the USB connection.")
-
-
 def _resolve_port(ctx: click.Context) -> str:
     port = ctx.obj["port"]
     if port:
@@ -97,8 +91,7 @@ def identify(ctx: click.Context) -> None:
 @cli.command("get-time")
 @click.pass_context
 def get_time(ctx: click.Context) -> None:
-    """Read the tester clock (XG command, USB only)."""
-    _require_usb(ctx, "Reading the tester clock")
+    """Read the tester clock (XG command over USB)."""
     try:
         with _open_client(ctx) as client:
             device_time = client.read_time()
@@ -111,8 +104,7 @@ def get_time(ctx: click.Context) -> None:
 @click.option("--yes", is_flag=True, help="Skip the confirmation and set the tester clock to the PC time right away.")
 @click.pass_context
 def set_time(ctx: click.Context, yes: bool) -> None:
-    """Set the tester clock to the current PC time (XS command, USB only)."""
-    _require_usb(ctx, "Setting the tester clock")
+    """Set the tester clock to the current PC time (XS command over USB)."""
     if not yes:
         click.confirm("Set the tester clock to the current PC time now?", abort=True)
     try:

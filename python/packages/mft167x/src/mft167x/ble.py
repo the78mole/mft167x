@@ -2,9 +2,9 @@
 
 Over BLE the tester offers a download service that delivers the same Avro
 exports as the serial commands ``RLP`` (project list) and ``QRP`` (one
-project). It is read-only: there is no clock access and no way to write or
-delete projects. See ``spec/protocol.md`` ("Bluetooth Low Energy") for the
-byte-level description.
+project), and a clock characteristic like ``XG`` / ``XS``. Writing or deleting
+projects is not possible over BLE. See ``spec/protocol.md`` ("Bluetooth Low
+Energy") for the byte-level description.
 
 Needs the optional dependency ``bleak`` (``pip install "mft167x[ble]"``).
 """
@@ -19,12 +19,24 @@ from collections.abc import Awaitable, Callable, Coroutine
 from datetime import datetime
 from typing import Any, TypeVar
 
-from mft167x.protocol import DeviceInfo, ProtocolError, decode_avro_container, parse_identification
+from mft167x.protocol import (
+    DeviceInfo,
+    ProtocolError,
+    decode_avro_container,
+    from_tester_seconds,
+    parse_identification,
+    to_tester_seconds,
+)
 from mft167x.transport import TransportError
 
 DOWNLOAD_SERVICE_UUID = "b6981809-7562-11e2-b50d-00163e46f8fe"
 CONTROL_POINT_UUID = "b698293f-7562-11e2-b50d-00163e46f8fe"
 DATA_UUID = "b6982940-7562-11e2-b50d-00163e46f8fe"
+CLOCK_SERVICE_UUID = "b6981801-7562-11e2-b50d-00163e46f8fe"
+CLOCK_UUID = "b698290e-7562-11e2-b50d-00163e46f8fe"
+
+CLOCK_READ = 0x00
+CLOCK_SET = 0x01
 
 OP_PROJECT_LIST_SIZE = 0x80
 OP_READ_BLOCK = 0x82
@@ -64,6 +76,23 @@ def parse_size_reply(reply: bytes) -> int:
     if len(reply) < 6:
         raise ProtocolError(f"Size reply too short: {reply.hex(' ')}")
     return struct.unpack_from("<I", reply, 2)[0]
+
+
+def clock_read_request() -> bytes:
+    """Command that asks for the tester clock; the answer is a notification of :func:`parse_clock`."""
+    return bytes([CLOCK_READ])
+
+
+def clock_set_request(seconds: int) -> bytes:
+    """Command that sets the tester clock to ``seconds`` (tester clock value, see ``to_tester_seconds``)."""
+    return bytes([CLOCK_SET]) + struct.pack("<Q", seconds)
+
+
+def parse_clock(value: bytes) -> int:
+    """Read the tester clock value from a clock notification (u64 little endian seconds)."""
+    if len(value) < 8:
+        raise ProtocolError(f"Clock notification too short: {value.hex(' ')}")
+    return struct.unpack_from("<Q", value)[0]
 
 
 def block_size_for_mtu(mtu: int) -> int:
@@ -200,6 +229,7 @@ class BleTransport:
         self._loop = _LoopThread()
         self._client: Any = None
         self._downloader: BleDownloader | None = None
+        self._clock_values: asyncio.Queue[bytes] | None = None
         try:
             self._loop.run(self._connect(address, connect_timeout))
         except BaseException:
@@ -219,6 +249,9 @@ class BleTransport:
             await client.start_notify(CONTROL_POINT_UUID, lambda _, value: downloader.on_control(value))
             await client.start_notify(DATA_UUID, lambda _, value: downloader.on_data(value))
             self._downloader = downloader
+            clock_values: asyncio.Queue[bytes] = asyncio.Queue()
+            await client.start_notify(CLOCK_UUID, lambda _, value: clock_values.put_nowait(bytes(value)))
+            self._clock_values = clock_values
         except BaseException:
             await client.disconnect()
             raise
@@ -233,6 +266,22 @@ class BleTransport:
 
     async def _write(self, data: bytes) -> None:
         await self._client.write_gatt_char(CONTROL_POINT_UUID, data, response=False)
+
+    async def _clock(self, request: bytes) -> bytes:
+        assert self._clock_values is not None
+        while not self._clock_values.empty():
+            self._clock_values.get_nowait()  # drop stale notifications
+        await self._client.write_gatt_char(CLOCK_UUID, request, response=False)
+        try:
+            return await asyncio.wait_for(self._clock_values.get(), self._timeout)
+        except asyncio.TimeoutError as exc:
+            raise TransportError(f"No clock notification within {self._timeout}s.") from exc
+
+    def clock(self, request: bytes) -> bytes:
+        """Write a clock command and return the clock notification that answers it."""
+        if self._clock_values is None:
+            raise TransportError("Not connected.")
+        return self._loop.run(self._clock(request))
 
     def download(self, request: bytes, progress: Callable[[int, int], None] | None = None) -> bytes:
         if self._downloader is None:
@@ -255,17 +304,17 @@ class BleTransport:
 
 
 class Mft167xBleClient:
-    """Read-only client for a tester connected over Bluetooth Low Energy.
+    """Client for a tester connected over Bluetooth Low Energy.
 
-    Offers the same read methods as :class:`~mft167x.protocol.Mft167xClient`.
-    Clock access is not available over Bluetooth.
+    Offers the read and clock methods of :class:`~mft167x.protocol.Mft167xClient`.
+    Writing or deleting projects is not available over Bluetooth.
     """
 
     def __init__(self, address: str | None = None, timeout: float = 10.0, *, transport: Any = None) -> None:
         """Connect to ``address`` (default: the one tester in range), or use ``transport``.
 
-        ``transport`` must provide ``download(request) -> bytes`` and ``close()``;
-        tests pass a fake here.
+        ``transport`` must provide ``download(request) -> bytes``,
+        ``clock(request) -> bytes`` and ``close()``; tests pass a fake here.
         """
         if transport is None:
             transport = BleTransport(address or find_ble_device(), timeout=timeout)
@@ -302,8 +351,26 @@ class Mft167xBleClient:
             raise ProtocolError("The project list holds no identification line (data.version).")
         return parse_identification(version)
 
+    def _clock(self, request: bytes) -> int:
+        try:
+            return parse_clock(self._transport.clock(request))
+        except TransportError as exc:
+            raise ProtocolError(f"Error while accessing the tester clock: {exc}") from exc
+
     def read_time(self) -> datetime:
-        raise ProtocolError("The tester clock cannot be read over Bluetooth. Use the USB connection.")
+        """Read the tester clock, like ``XG`` over USB (naive datetime, as shown on the tester)."""
+        return from_tester_seconds(self._clock(clock_read_request()))
 
     def write_time(self, when: datetime | None = None) -> None:
-        raise ProtocolError("The tester clock cannot be set over Bluetooth. Use the USB connection.")
+        """Set the tester clock (default: now), like ``XS`` over USB.
+
+        The tester answers with its new clock value, which is checked against
+        the value sent.
+        """
+        seconds = to_tester_seconds(when)
+        answer = self._clock(clock_set_request(seconds))
+        if abs(answer - seconds) > 2:
+            raise ProtocolError(
+                f"The tester did not take the new time: sent {from_tester_seconds(seconds)}, "
+                f"tester reports {from_tester_seconds(answer)}."
+            )

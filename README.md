@@ -14,7 +14,7 @@ results.
 ## Features
 
 - Talks to the tester over its USB-C serial interface (115200 baud, ASCII commands, Avro data)
-- Reads the project list and projects wirelessly over Bluetooth Low Energy as well
+- Reads projects and reads or sets the clock wirelessly over Bluetooth Low Energy as well
 - Identifies model, firmware, protocol version and serial number
 - Lists the projects stored on the tester
 - Reads a complete project with distribution boards, circuits, test points and all measurement

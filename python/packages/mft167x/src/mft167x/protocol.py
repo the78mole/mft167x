@@ -78,6 +78,27 @@ def parse_identification(line: str) -> DeviceInfo:
     )
 
 
+def to_tester_seconds(when: datetime | None = None) -> int:
+    """Convert ``when`` (default: now) into the tester's clock value.
+
+    The tester has no time zones: it counts local wall-clock time as if it were
+    UTC. The value is the UTC Unix time plus the local UTC offset of this
+    computer. A naive ``when`` is taken as UTC.
+    """
+    reference = when if when is not None else datetime.now(timezone.utc)
+    if reference.tzinfo is None:
+        reference = reference.replace(tzinfo=timezone.utc)
+    utc_seconds = int(reference.astimezone(timezone.utc).timestamp())
+    local_offset = datetime.now().astimezone().utcoffset()
+    offset_seconds = round(local_offset.total_seconds()) if local_offset else 0
+    return utc_seconds + offset_seconds
+
+
+def from_tester_seconds(seconds: int) -> datetime:
+    """Convert a tester clock value into a naive datetime matching the tester display."""
+    return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
+
+
 def decode_avro_container(payload: bytes) -> dict[str, Any]:
     """Decode an Avro object container file (the schema is embedded in its header)."""
     records = list(fastavro.reader(io.BytesIO(payload)))
@@ -167,7 +188,7 @@ class Mft167xClient:
             seconds = int(lines[1])
         except ValueError as exc:
             raise ProtocolError(f"Invalid time value in XG response: {lines[1]!r}") from exc
-        return datetime.fromtimestamp(seconds, tz=timezone.utc).replace(tzinfo=None)
+        return from_tester_seconds(seconds)
 
     def write_time(self, when: datetime | None = None) -> None:
         """Send ``XS <seconds>`` and set the tester clock (default: now).
@@ -175,14 +196,7 @@ class Mft167xClient:
         The value sent is the UTC Unix time plus the local UTC offset of this
         computer, so the tester stores local wall-clock time.
         """
-        reference = when if when is not None else datetime.now(timezone.utc)
-        if reference.tzinfo is None:
-            reference = reference.replace(tzinfo=timezone.utc)
-        utc_seconds = int(reference.astimezone(timezone.utc).timestamp())
-        local_offset = datetime.now().astimezone().utcoffset()
-        offset_seconds = round(local_offset.total_seconds()) if local_offset else 0
-
-        self._transport.write_command(f"XS {utc_seconds + offset_seconds}")
+        self._transport.write_command(f"XS {to_tester_seconds(when)}")
         response = self._transport.read_text_response()
         if not response or response[0] != "0":
             raise ProtocolError(f"Unexpected XS response: {response!r}")
