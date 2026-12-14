@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 import click
 
 from mft167x.ble import Mft167xBleClient
-from mft167x.protocol import Mft167xClient, ProtocolError
+from mft167x.project import build_project, encode_project, project_code_of
+from mft167x.protocol import Mft167xClient, ProjectExistsError, ProtocolError, decode_avro_container
 from mft167x.transport import TransportError, find_serial_port
 
 
@@ -22,7 +24,7 @@ from mft167x.transport import TransportError, find_serial_port
 @click.option(
     "--ble",
     is_flag=True,
-    help="Connect over Bluetooth Low Energy instead of USB (all commands except writing / deleting projects).",
+    help="Connect over Bluetooth Low Energy instead of USB (read-only: everything except write-project / delete-project).",
 )
 @click.option(
     "--address",
@@ -248,6 +250,81 @@ def list_projects(ctx: click.Context, as_json: bool) -> None:
     for row in rows:
         click.echo("  ".join(str(c).ljust(w) for c, w in zip(row, widths, strict=True)))
     click.echo(f"\n{len(projects)} project(s) on the tester.")
+
+
+def _require_usb(ctx: click.Context, command: str) -> None:
+    if ctx.obj["ble"]:
+        raise click.UsageError(f"{command} is only possible over USB; the tester's Bluetooth interface is read-only.")
+
+
+def _load_project(path: Path) -> tuple[str, bytes]:
+    """Load a project file and return its code and the encoded Avro container.
+
+    Accepts a compact layout (JSON, see :func:`mft167x.project.build_project`), a full
+    project record as printed by ``read-project --json``, or a raw ``.avro`` container.
+    """
+    if path.suffix.lower() == ".avro":
+        payload = path.read_bytes()
+        return project_code_of(decode_avro_container(payload)), payload
+    data = json.loads(path.read_text(encoding="utf-8"))
+    record = data if "data" in data else build_project(data)
+    return project_code_of(record), encode_project(record)
+
+
+@cli.command("write-project")
+@click.argument("project_file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--replace", is_flag=True, help="Delete a project with the same code first (its measurements are lost).")
+@click.option("--yes", is_flag=True, help="Skip the confirmation for --replace.")
+@click.pass_context
+def write_project(ctx: click.Context, project_file: Path, replace: bool, yes: bool) -> None:
+    """Write a new project to the tester (QWP command, USB only).
+
+    PROJECT_FILE is a JSON layout with boards, circuits and test points, a full
+    project as printed by read-project --json, or an .avro file.
+    """
+    _require_usb(ctx, "Writing projects")
+    try:
+        code, payload = _load_project(project_file)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(f"Cannot use {project_file}: {exc}") from exc
+    try:
+        with _open_client(ctx) as client:
+            codes = [p.get("projectCode") for p in client.read_project_list()["data"]["projectList"]]
+            if code in codes:
+                if not replace:
+                    raise ProjectExistsError(
+                        f"Project {code!r} already exists on the tester. Use --replace to delete and rewrite it."
+                    )
+                if not yes:
+                    click.confirm(
+                        f"Delete project {code!r} on the tester, including all its measurements, and write it again?",
+                        abort=True,
+                    )
+                client.delete_project(code)
+            client.write_project(payload)
+    except (ProtocolError, TransportError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Project {code!r} written ({len(payload)} bytes).")
+
+
+@cli.command("delete-project")
+@click.argument("project_code")
+@click.option("--yes", is_flag=True, help="Skip the confirmation.")
+@click.pass_context
+def delete_project(ctx: click.Context, project_code: str, yes: bool) -> None:
+    """Delete a project and all its measurements from the tester (QDP command, USB only)."""
+    _require_usb(ctx, "Deleting projects")
+    if not yes:
+        click.confirm(f"Delete project {project_code!r} and all its measurements from the tester?", abort=True)
+    try:
+        with _open_client(ctx) as client:
+            codes = [p.get("projectCode") for p in client.read_project_list()["data"]["projectList"]]
+            if project_code not in codes:
+                raise ProtocolError(f"Project {project_code!r} not found on the tester.")
+            client.delete_project(project_code)
+    except (ProtocolError, TransportError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Project {project_code!r} deleted.")
 
 
 def main() -> None:

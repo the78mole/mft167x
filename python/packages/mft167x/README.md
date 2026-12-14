@@ -27,8 +27,8 @@ uv add "mft167x[ble]"
 ```
 
 Bluetooth has to be switched on in the tester's settings. Over Bluetooth `identify`,
-`list-projects`, `read-project`, `get-time` and `set-time` work; writing or deleting projects
-needs USB.
+`list-projects`, `read-project`, `get-time` and `set-time` work; `write-project` and
+`delete-project` need USB, the tester's Bluetooth interface is read-only.
 
 ## CLI
 
@@ -48,6 +48,14 @@ mft167x list-projects --json
 mft167x read-project 00000004
 mft167x read-project 00000004 --json
 
+# Write a new project from a JSON layout (USB only); --replace deletes an existing
+# project with the same code first, including its measurements
+mft167x write-project kitchen.json
+mft167x write-project kitchen.json --replace
+
+# Delete a project including all its measurements (USB only)
+mft167x delete-project K4711
+
 # Give the serial port explicitly
 mft167x --port /dev/ttyACM0 identify
 
@@ -55,6 +63,41 @@ mft167x --port /dev/ttyACM0 identify
 mft167x --ble list-projects
 mft167x --address 00:16:A4:12:34:56 read-project 00000004 --json
 ```
+
+## Writing projects
+
+`write-project` takes a compact JSON layout. The tester adds IDs and its standard test slots
+to every distribution board, circuit and test point, so only the structure is needed:
+
+```json
+{
+  "code": "K4711",
+  "name": "Kitchen refurbishment",
+  "client": {"name": "Smith", "street": "Main Street 1", "postal_code": "10115", "city": "Berlin"},
+  "boards": [
+    {
+      "code": "V1",
+      "name": "Main board",
+      "system_type": "TN-C-S",
+      "circuits": [
+        {
+          "code": "C1",
+          "name": "Sockets kitchen",
+          "test_points": [
+            {"code": "M1", "name": "Socket left"},
+            {"code": "M2", "name": "Socket right"}
+          ]
+        },
+        {"code": "C2", "name": "Lights", "description": "Ceiling lights"}
+      ]
+    }
+  ]
+}
+```
+
+Unlike TruTest this also creates test points. A full project as printed by
+`read-project --json`, or an `.avro` file, is accepted as well. The tester never overwrites a
+project; `--replace` deletes it first, which also deletes its measurements.
 
 ## Library
 
@@ -69,6 +112,25 @@ with Mft167xClient(find_serial_port()) as tester:
         print(project["projectCode"], project["projectName"])
 
     project = tester.read_project("00000004")
+```
+
+Writing and deleting projects (USB only):
+
+```python
+from mft167x import Mft167xClient, ProjectExistsError, build_project, find_serial_port
+
+layout = {
+    "code": "K4711",
+    "name": "Kitchen refurbishment",
+    "boards": [{"code": "V1", "circuits": [{"code": "C1", "test_points": [{"code": "M1"}]}]}],
+}
+
+with Mft167xClient(find_serial_port()) as tester:
+    try:
+        tester.write_project(build_project(layout))
+    except ProjectExistsError:
+        tester.delete_project("K4711")  # also deletes its measurements
+        tester.write_project(build_project(layout))
 ```
 
 Over Bluetooth Low Energy `Mft167xBleClient` offers the same read and clock methods:
@@ -91,8 +153,8 @@ with Mft167xBleClient() as tester:  # or Mft167xBleClient("00:16:A4:12:34:56")
 | `RLP` | List projects | ✅ verified on hardware |
 | `QRP` | Read project | ✅ verified on hardware |
 | `XG` / `XS` | Read / set clock | ✅ verified on hardware |
-| `QWP` | Write project | 🚧 planned |
-| `QDP` | Delete project | 🚧 planned |
+| `QWP` | Write project (including test points) | ✅ verified on hardware (firmware 1.3.1) |
+| `QDP` | Delete project | ✅ verified on hardware (firmware 1.3.1) |
 | BLE download | List and read projects over Bluetooth Low Energy | ✅ verified on hardware |
 | BLE clock | Read / set clock over Bluetooth Low Energy | ✅ verified on hardware |
 

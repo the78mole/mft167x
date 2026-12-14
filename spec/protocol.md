@@ -100,7 +100,7 @@ responses: plain text and an ACK/size/payload frame for Avro data.
 | `RLP\r` | Read the list of projects | ACK + size + Avro payload |
 | `QRP <projectCode>\r` | Read one project | ACK + size + Avro payload |
 | `QWP <length>\r` | Announce writing a project of `<length>` bytes | single ACK byte, then send raw bytes |
-| `QDP <projectCode>\r` | Delete a project | text (`0` = OK) |
+| `QDP <projectCode>\r` | Delete a project | single status byte (`0` = OK) |
 | `XG\r` | Read the clock | text |
 | `XS <seconds>\r` | Set the clock | text |
 
@@ -181,11 +181,39 @@ not text lines.
 | `9` | A project with this code already exists on the tester |
 | other | Communication or device error |
 
-Practical details from an independent browser implementation
-([kylewismith/fluke-usb](https://github.com/kylewismith/fluke-usb)): wait about 200 ms after
-the ACK, send the Avro bytes in blocks of 16 KiB, then wait up to 30 s for the status byte.
+The tester never overwrites a project: to change one, delete it with `QDP` and write it again.
 
-Status in this repository: **not yet verified on hardware.**
+Verified on a 1674 FC with firmware 1.3.1 (protocol version 5): the ACK arrives after about
+0.2 s, the status about 0.5 s after an 8.5 KB project; nothing has to be confirmed on the
+tester. TruTest waits up to 6 minutes for both, so larger projects may take longer. An
+independent browser implementation ([kylewismith/fluke-usb](https://github.com/kylewismith/fluke-usb))
+sends the Avro bytes in blocks of 16 KiB.
+
+#### What to send
+
+TruTest, and this repository, send a **skeleton** and let the tester fill in the rest:
+
+- `data.version` = `"1.0.0"`; the tester replaces it with its own ID line.
+- All IDs (`projectId`, `clientId`, `siteId`, `distributionBoardId`, `circuitId`,
+  `testPointId`, `addressId`, `projectDescriptionId`) are empty strings.
+- `distributionBoardTests`, `circuitTests` and `testPointTests` are empty arrays.
+- Timestamps follow the tester convention (local wall-clock time as Unix time, milliseconds).
+
+The tester then assigns the next free `projectId` (IDs are not reused after a delete), links
+client and site `Default` to its existing entries, and adds its standard test slots: 13 per
+distribution board, 14 per circuit and 14 per test point (see
+[Test slots](#test-slots-testfunction-and-testtemplatecolumnname)).
+
+**Test points can be written, too.** TruTest always sends empty `testPoints` arrays, so test
+points can otherwise only be created on the tester itself. A test point needs only `code` and
+`name`; the tester adds its test slots like for a circuit.
+
+Not tested yet: writing projects that already contain measurement results, e.g. a project
+read with `QRP`, changed and written back.
+
+The Avro schema to use is the tester's own (see [`schema/queeg_project.avsc`](schema/queeg_project.avsc)),
+deflate-compressed. Firmware before protocol version 4 used the same schema without
+`region`.
 
 ### `QDP <projectCode>` – delete a project
 
@@ -194,10 +222,11 @@ sequenceDiagram
     participant Client
     participant Tester
     Client->>Tester: "QDP <projectCode>\r"
-    Tester-->>Client: "0" = OK, anything else = error
+    Tester-->>Client: 1 byte status (+ CR): "0" = OK, anything else = error
 ```
 
-Status in this repository: **not yet verified on hardware.**
+Deletes the project including all its measurements, without a confirmation on the tester.
+Verified on a 1674 FC with firmware 1.3.1.
 
 ### `XG` / `XS` – read and set the clock
 
@@ -483,7 +512,10 @@ A client should check this before `QWP` and split large installations into sever
 
 Observed by an independent implementation, not confirmed here: `projectCode` should be
 numeric (up to 9 digits); `projectName` is shortened to 30 characters, circuit and test point
-names to 20.
+names to 20. Firmware 1.3.1 accepts alphanumeric project codes such as `QWPTEST`.
+
+TruTest itself only checks the per-level limits for protocol version 2; for later versions it
+only checks the total of 3000 nodes, as does this repository.
 
 ## Firmware notes
 
@@ -493,8 +525,8 @@ names to 20.
 - Fluke release notes: firmware 1.1.1 changed how projects are stored, 1.2.0 may delete
   existing projects during the update, 1.3.0 improved the stability of sending projects to
   the tester.
-- The Python implementation was verified with firmware 1.1.1 (protocol version 2) and, for the
-  read commands, with firmware 1.3.1 (protocol version 5). The embedded Avro schema of 1.3.1 is
+- The Python implementation was verified with firmware 1.1.1 (protocol version 2) and with
+  firmware 1.3.1 (protocol version 5); writing and deleting projects only with 1.3.1. The embedded Avro schema of 1.3.1 is
   identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
 
 ## Open points
@@ -502,8 +534,9 @@ names to 20.
 - [x] Verify the read commands with firmware 1.3.x and note the protocol version.
 - [x] Find the European values for `region`, `inspectionTemplateReference`, `certificateType`, `templateColumnName` (Germany checked).
 - [ ] Collect valid values for `ProtectiveDeviceRoe.typeRoe`, `ConductorRoe.typeRoe`, `systemType`, `nrOfPhases`.
-- [ ] Test `QWP` with a throwaway project (back up all projects with `QRP` first).
-- [ ] Test `QDP`.
+- [x] Test `QWP` with a throwaway project (firmware 1.3.1, including test points).
+- [x] Test `QDP` (firmware 1.3.1).
+- [ ] Test writing a project that already contains measurement results.
 - [ ] Record real sessions (anonymised) as fixtures in [`fixtures/`](fixtures/).
 - [x] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test (it does not, 1.3.1).
 - [ ] Find out what the loop test parameter `Wire Count` (`EV OFF`) of firmware 1.3.1 switches.

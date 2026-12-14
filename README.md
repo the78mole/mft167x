@@ -27,7 +27,7 @@ results.
 
 | Package | Language | Content | Status |
 |---|---|---|---|
-| [`mft167x`](python/packages/mft167x/) | Python | Library and CLI | ✅ reading works, writing planned |
+| [`mft167x`](python/packages/mft167x/) | Python | Library and CLI | ✅ reading and writing projects |
 | `@the78mole/mft167x` | TypeScript | Library and CLI for Node.js and the browser (Web Serial / WebUSB) | 🚧 planned |
 | MCP server | Python | Access for AI assistants | 🚧 planned |
 
@@ -38,8 +38,9 @@ uv tool install mft167x
 mft167x identify
 mft167x list-projects
 mft167x read-project 00000004
+mft167x write-project kitchen.json   # see the package README for the JSON layout
 
-# the same over Bluetooth Low Energy (needs the "ble" extra)
+# reading over Bluetooth Low Energy (needs the "ble" extra)
 uv tool install "mft167x[ble]"
 mft167x --ble list-projects
 ```

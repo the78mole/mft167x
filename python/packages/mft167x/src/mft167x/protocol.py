@@ -29,6 +29,19 @@ class ProtocolError(Exception):
     """Unexpected or implausible response from the tester."""
 
 
+class ProjectExistsError(ProtocolError):
+    """``QWP`` refused: a project with this code is already stored on the tester (status ``9``)."""
+
+
+class TesterMemoryFullError(ProtocolError):
+    """``QWP`` refused: the tester memory is full (status ``8``)."""
+
+
+# Error statuses of QWP (both the ACK and the final status): "8" memory full,
+# "9" project code exists. "0" means OK.
+_WRITE_STATUS_ERRORS: dict[str, type[ProtocolError]] = {"8": TesterMemoryFullError, "9": ProjectExistsError}
+
+
 @dataclass
 class DeviceInfo:
     name: str
@@ -200,3 +213,44 @@ class Mft167xClient:
         response = self._transport.read_text_response()
         if not response or response[0] != "0":
             raise ProtocolError(f"Unexpected XS response: {response!r}")
+
+    def write_project(self, project: dict[str, Any] | bytes) -> None:
+        """Write a new project to the tester (``QWP <length>``).
+
+        ``project`` is a full project record (see :func:`mft167x.project.build_project`)
+        or an already encoded Avro container. The tester refuses to overwrite: if a
+        project with the same code exists, :class:`ProjectExistsError` is raised -
+        delete it first with :meth:`delete_project`.
+        """
+        if isinstance(project, (bytes, bytearray)):
+            payload = bytes(project)
+        else:
+            from mft167x.project import encode_project  # local import: project.py imports this module
+
+            payload = encode_project(project)
+        self._transport.write_command(f"QWP {len(payload)}")
+        try:
+            ack = self._transport.read_single_byte_ack()
+        except TransportError as exc:
+            raise ProtocolError(f"No answer to QWP: {exc}") from exc
+        if ack != "0":
+            raise _WRITE_STATUS_ERRORS.get(ack, ProtocolError)(f"Tester refused QWP (status {ack!r}).")
+        self._transport.write_raw(payload)
+        try:
+            status = self._transport.read_single_byte_ack()
+        except TransportError as exc:
+            raise ProtocolError(f"No status after sending the project: {exc}") from exc
+        if status in _WRITE_STATUS_ERRORS:
+            raise _WRITE_STATUS_ERRORS[status](f"Tester did not store the project (status {status!r}).")
+        if status != "0":
+            raise ProtocolError(f"Writing the project failed (status {status!r}).")
+
+    def delete_project(self, project_code: str) -> None:
+        """Delete a project and all its measurements from the tester (``QDP <projectCode>``)."""
+        self._transport.write_command(f"QDP {project_code}")
+        try:
+            status = self._transport.read_single_byte_ack(overall_timeout=60.0)
+        except TransportError as exc:
+            raise ProtocolError(f"No answer to QDP {project_code!r}: {exc}") from exc
+        if status != "0":
+            raise ProtocolError(f"Deleting project {project_code!r} failed (status {status!r}).")
