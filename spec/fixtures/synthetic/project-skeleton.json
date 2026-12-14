@@ -1,0 +1,230 @@
+{
+  "data": {
+    "version": "1.0.0",
+    "projects": [
+      {
+        "projectCode": "K4711",
+        "projectName": "Küche Müller",
+        "projectId": "",
+        "inspectionTemplateReference": "IEC 60364-6",
+        "region": "Germany",
+        "creationDate": 1797220800000,
+        "lastUpdateTimestamp": 1797220800000,
+        "lastUpdateMeasurementTimestamp": 0,
+        "projectDescription": {
+          "projectDescriptionId": "",
+          "certificateType": "Intitial verification",
+          "status": "Open",
+          "orderNo": ""
+        },
+        "client": {
+          "code": "Smith",
+          "name": "Smith",
+          "clientId": "",
+          "lastUpdateTimestamp": 0,
+          "address": {
+            "addressId": "",
+            "street": "Main Street 1",
+            "city": "Berlin",
+            "postalCode": "10115",
+            "country": "",
+            "gpsData": "",
+            "contactPerson": "",
+            "email": "",
+            "phone": "",
+            "fax": ""
+          }
+        },
+        "site": {
+          "code": "Workshop",
+          "name": "Workshop",
+          "siteId": "",
+          "lastUpdateTimestamp": 0,
+          "address": {
+            "addressId": "",
+            "street": "",
+            "city": "",
+            "postalCode": "",
+            "country": "",
+            "gpsData": "",
+            "contactPerson": "",
+            "email": "",
+            "phone": "",
+            "fax": ""
+          }
+        },
+        "visualChecks": {
+          "lastUpdateTimestamp": 0,
+          "predefined": [],
+          "custom": []
+        },
+        "distributionBoards": [
+          {
+            "code": "V1",
+            "name": "Main board",
+            "distributionBoardId": "",
+            "lastUpdateTimestamp": 1797220800000,
+            "distributionBoardDescription": {
+              "distributionNumber": "",
+              "suppliedFrom": "",
+              "systemType": "TN-C-S",
+              "nrOfPhases": "3-phase 4-wires",
+              "distributionBoardProtectiveDevice": {
+                "protectiveDeviceRoe": {
+                  "typeRoe": "",
+                  "nrOfPhases": "",
+                  "currentRating": ""
+                },
+                "protectiveDeviceUk": {
+                  "typeUk": "",
+                  "ratedCurrent": "",
+                  "bsEN": "",
+                  "breakingCap": "",
+                  "maxPermittedZs": ""
+                }
+              },
+              "locationTagDistributionBoard": {
+                "locationTagName": "",
+                "locationTagDescription": ""
+              }
+            },
+            "spd": {
+              "T1": false,
+              "T2": false,
+              "T3": false
+            },
+            "distributionBoardTextNotes": [],
+            "distributionBoardTests": [],
+            "circuits": [
+              {
+                "code": "C1",
+                "name": "Sockets",
+                "circuitId": "",
+                "lastUpdateTimestamp": 1797220800000,
+                "circuitDescription": {
+                  "circuitNumber": "",
+                  "locationTagCircuit": {
+                    "locationTagName": "",
+                    "locationTagDescription": ""
+                  },
+                  "protectiveDevice": {
+                    "protectiveDeviceRoe": {
+                      "typeRoe": "",
+                      "nrOfPhases": "",
+                      "currentRating": ""
+                    },
+                    "protectiveDeviceUk": {
+                      "typeUk": "",
+                      "ratedCurrent": "",
+                      "bsEN": "",
+                      "breakingCap": "",
+                      "maxPermittedZs": ""
+                    }
+                  },
+                  "rcd": {
+                    "rcdRoe": {
+                      "typeRoe": "",
+                      "nominalCurrent": "",
+                      "nominalTripCurrent": ""
+                    },
+                    "rcdUk": {
+                      "bsEN": "",
+                      "typeUk": "",
+                      "rating": "",
+                      "rcdIdeltaN": ""
+                    }
+                  },
+                  "conductor": {
+                    "conductorRoe": {
+                      "typeRoe": "",
+                      "numberOfWires": "",
+                      "cpcMm2": ""
+                    },
+                    "conductorUk": {
+                      "typeUk": "",
+                      "refMethod": "",
+                      "numberOfPoints": "",
+                      "liveMm2": "",
+                      "cpcMm2": ""
+                    }
+                  },
+                  "description": ""
+                },
+                "circuitTextNotes": [],
+                "circuitTests": [],
+                "testPoints": [
+                  {
+                    "code": "M1",
+                    "name": "Socket left",
+                    "testPointId": "",
+                    "lastUpdateTimestamp": 1797220800000,
+                    "testPointTextNotes": [],
+                    "testPointTests": []
+                  }
+                ]
+              },
+              {
+                "code": "C2",
+                "name": "Wallbox",
+                "circuitId": "",
+                "lastUpdateTimestamp": 1797220800000,
+                "circuitDescription": {
+                  "circuitNumber": "",
+                  "locationTagCircuit": {
+                    "locationTagName": "",
+                    "locationTagDescription": ""
+                  },
+                  "protectiveDevice": {
+                    "protectiveDeviceRoe": {
+                      "typeRoe": "",
+                      "nrOfPhases": "",
+                      "currentRating": ""
+                    },
+                    "protectiveDeviceUk": {
+                      "typeUk": "",
+                      "ratedCurrent": "",
+                      "bsEN": "",
+                      "breakingCap": "",
+                      "maxPermittedZs": ""
+                    }
+                  },
+                  "rcd": {
+                    "rcdRoe": {
+                      "typeRoe": "",
+                      "nominalCurrent": "",
+                      "nominalTripCurrent": ""
+                    },
+                    "rcdUk": {
+                      "bsEN": "",
+                      "typeUk": "",
+                      "rating": "",
+                      "rcdIdeltaN": ""
+                    }
+                  },
+                  "conductor": {
+                    "conductorRoe": {
+                      "typeRoe": "",
+                      "numberOfWires": "",
+                      "cpcMm2": ""
+                    },
+                    "conductorUk": {
+                      "typeUk": "",
+                      "refMethod": "",
+                      "numberOfPoints": "",
+                      "liveMm2": "",
+                      "cpcMm2": ""
+                    }
+                  },
+                  "description": "EV charger"
+                },
+                "circuitTextNotes": [],
+                "circuitTests": [],
+                "testPoints": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

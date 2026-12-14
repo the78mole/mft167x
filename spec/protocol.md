@@ -144,7 +144,8 @@ sequenceDiagram
 ```
 
 Framing: read up to the first `\r` (ACK, expected `0`), then up to the next `\r` (size as
-decimal ASCII), then exactly `size` raw bytes. Skip one optional `\n` after each `\r`.
+decimal ASCII), then exactly `size` raw bytes. Skip one optional `\n` after each `\r`; it may
+arrive in a later USB packet than the `\r`.
 After switching to payload mode the client must not look for `\r` any more, because the
 binary payload may contain that byte.
 
@@ -156,6 +157,10 @@ timestamps, short client and site info), without circuits and measurements:
 
 Same frame as `RLP`, with the project code as parameter, e.g. `QRP 00000004\r`. The payload
 is a complete `QueegProject` (see [Data model](#data-model)).
+
+For an unknown project code the tester still answers with ACK `0` and a container whose project
+record is empty (empty `projectCode`, no distribution boards; firmware 1.3.1). A client should
+check the project code of the answer.
 
 ### `QWP <length>` – write a project
 
@@ -328,9 +333,9 @@ Not available over Bluetooth: writing (`QWP`) and deleting (`QDP`) projects.
 ## Payload format: Apache Avro
 
 Project lists and projects are standard **Avro object container files** with codec
-`deflate`. The schema is embedded in the container header, so any Avro library (e.g.
-`fastavro` in Python, `avsc` in JavaScript) can decode a payload without a hand-written
-schema. Reading is therefore robust against schema changes in new firmware; writing must
+`deflate`. The schema is embedded in the container header, so any Avro reader (e.g.
+`fastavro` in Python, or the small implementation in the TypeScript package) can decode a
+payload without a hand-written schema. Reading is therefore robust against schema changes in new firmware; writing must
 match what the firmware expects.
 
 The complete schema of a single project (`Queeg.QueegProject`) is in
@@ -526,8 +531,9 @@ only checks the total of 3000 nodes, as does this repository.
   existing projects during the update, 1.3.0 improved the stability of sending projects to
   the tester.
 - The Python implementation was verified with firmware 1.1.1 (protocol version 2) and with
-  firmware 1.3.1 (protocol version 5); writing and deleting projects only with 1.3.1. The embedded Avro schema of 1.3.1 is
-  identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
+  firmware 1.3.1 (protocol version 5); writing and deleting projects only with 1.3.1. The
+  TypeScript implementation was verified for reading over USB (Node.js) with firmware 1.3.1.
+  The embedded Avro schema of 1.3.1 is identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
 
 ## Open points
 

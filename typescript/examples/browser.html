@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>mft167x browser demo</title>
+    <!-- Serve the typescript/ folder (e.g. `npx serve .` after `npm run build`) and open
+         http://localhost:3000/examples/browser.html in Chrome or Edge. A bundler (Vite, …)
+         resolves "fflate" by itself; this plain page needs the import map. -->
+    <script type="importmap">
+      { "imports": { "fflate": "../node_modules/fflate/esm/browser.js" } }
+    </script>
+    <style>
+      body {
+        font:
+          14px system-ui,
+          sans-serif;
+        margin: 2rem;
+        max-width: 60rem;
+      }
+      button {
+        margin: 0 0.5rem 0.5rem 0;
+      }
+      pre {
+        background: #f4f4f4;
+        padding: 1rem;
+        overflow: auto;
+        max-height: 30rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Fluke 1672 / 1673 FC / 1674 FC</h1>
+    <p id="support"></p>
+    <p>
+      <button id="serial">Connect (Web Serial)</button>
+      <button id="usb">Connect (WebUSB)</button>
+      <button id="ble">Connect (Bluetooth)</button>
+    </p>
+    <p>
+      <button id="list" disabled>List projects</button>
+      <input id="code" placeholder="project code" size="12" />
+      <button id="read" disabled>Read project</button>
+      <button id="time" disabled>Read clock</button>
+      <button id="close" disabled>Disconnect</button>
+    </p>
+    <pre id="out"></pre>
+    <script type="module">
+      import {
+        requestWebSerialTester,
+        requestWebUsbTester,
+        requestWebBluetoothTester,
+      } from "../dist/index.js";
+
+      const $ = (id) => document.getElementById(id);
+      const out = (value) =>
+        ($("out").textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2));
+      let client = null;
+
+      $("support").textContent =
+        `Web Serial: ${"serial" in navigator ? "yes" : "no"}, ` +
+        `WebUSB: ${"usb" in navigator ? "yes" : "no"}, ` +
+        `Web Bluetooth: ${"bluetooth" in navigator ? "yes" : "no"}`;
+
+      const run = (fn) => async () => {
+        try {
+          await fn();
+        } catch (err) {
+          out(`${err.name}: ${err.message}`);
+        }
+      };
+      const connected = async (c) => {
+        client = c;
+        for (const id of ["list", "read", "time", "close"]) $(id).disabled = false;
+        out(await client.identify());
+      };
+
+      $("serial").onclick = run(async () => connected(await requestWebSerialTester()));
+      $("usb").onclick = run(async () => connected(await requestWebUsbTester()));
+      $("ble").onclick = run(async () => connected(await requestWebBluetoothTester()));
+      $("list").onclick = run(async () =>
+        out((await client.readProjectList((n, total) => out(`${n} / ${total} bytes`))).data.projectList),
+      );
+      $("read").onclick = run(async () =>
+        out(await client.readProject($("code").value, (n, total) => out(`${n} / ${total} bytes`))),
+      );
+      $("time").onclick = run(async () => out((await client.readTime()).wallClock));
+      $("close").onclick = run(async () => {
+        await client.close();
+        client = null;
+        for (const id of ["list", "read", "time", "close"]) $(id).disabled = true;
+        out("disconnected");
+      });
+    </script>
+  </body>
+</html>

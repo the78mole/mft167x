@@ -1,0 +1,200 @@
+# Release workflow for the TypeScript package.
+#
+# Every push to main that touches typescript/ creates a new version (tag ts/vX.Y.Z),
+# a GitHub release and publishes @the78mole/mft167x to npm via Trusted Publishing (OIDC).
+# The npm Trusted Publisher must point at this exact file name (npm-publish.yml) and the
+# environment "npm". Keep the publish step in this file - OIDC publishing does not work
+# from a reusable workflow.
+
+name: TypeScript Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'typescript/**'
+      - '.github/workflows/npm-publish.yml'
+  workflow_dispatch:
+    inputs:
+      publish_target:
+        description: 'Publish target'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - npm-only
+          - none
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and test
+        run: |
+          npm run typecheck
+          npm run format:check
+          npm run coverage
+
+  version:
+    name: Calculate Version
+    needs: [test]
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      version_tag: ${{ steps.semver.outputs.version_tag }}
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Calculate semantic version
+      id: semver
+      uses: paulhatch/semantic-version@v6
+      with:
+        tag_prefix: "ts/v"
+        change_path: "typescript"
+        major_pattern: "/(feat|fix|refactor)!:/"
+        minor_pattern: "/^feat:/"
+        version_format: "${major}.${minor}.${patch}"
+        bump_each_commit: true
+        search_commit_body: true
+
+    - name: Show version
+      run: |
+        echo "Version: ${{ steps.semver.outputs.version }}"
+        echo "Version Tag: ${{ steps.semver.outputs.version_tag }}"
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 📦 Neue Version berechnet
+
+        **Version:** \`${{ steps.semver.outputs.version }}\`
+        **Git-Tag:** \`${{ steps.semver.outputs.version_tag }}\`
+        EOF
+
+  create-release:
+    name: Create GitHub Release
+    needs: [version]
+    if: github.event_name == 'push' || github.event.inputs.publish_target == 'all'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Create Release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh release create ${{ needs.version.outputs.version_tag }} \
+          --target ${{ github.sha }} \
+          --title "@the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}" \
+          --notes "## @the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}
+
+        TypeScript library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers (Web Serial, WebUSB, Web Bluetooth, Node.js).
+
+        ### Installation
+
+        \`\`\`bash
+        npm install @the78mole/mft167x@${{ needs.version.outputs.version }}
+        \`\`\`
+        " \
+          --latest=false
+
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🏷️ GitHub Release erstellt
+
+        **Release:** [${{ needs.version.outputs.version_tag }}](https://github.com/${{ github.repository }}/releases/tag/${{ needs.version.outputs.version_tag }})
+        EOF
+
+  publish-npm:
+    name: Publish to npm
+    needs: [version]
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' &&
+       (github.event.inputs.publish_target == 'all' || github.event.inputs.publish_target == 'npm-only'))
+    runs-on: ubuntu-latest
+
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@the78mole/mft167x
+
+    permissions:
+      contents: read
+      id-token: write
+
+    defaults:
+      run:
+        working-directory: typescript
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: "24"
+        registry-url: "https://registry.npmjs.org"
+        cache: npm
+        cache-dependency-path: typescript/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Set package version
+      run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
+
+    - name: Build
+      run: npm run build
+
+    - name: Publish to npm (Trusted Publishing)
+      run: npm publish --provenance --access public
+
+    - name: Add npm Summary
+      run: |
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🚀 npm Veröffentlichung
+
+        **Package:** [@the78mole/mft167x](https://www.npmjs.com/package/@the78mole/mft167x)
+        **Version:** \`${{ needs.version.outputs.version }}\`
+        EOF
+
+  summary:
+    name: Release Summary
+    needs: [version, create-release, publish-npm]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Create Summary
+      run: |
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🎉 Release Workflow Abgeschlossen
+
+        **Version:** \`${{ needs.version.outputs.version }}\`
+        **Git Tag:** \`${{ needs.version.outputs.version_tag }}\`
+
+        ### Status
+
+        - GitHub Release: ${{ needs.create-release.result == 'success' && '✅' || needs.create-release.result == 'skipped' && '⏭️' || '❌' }}
+        - npm Publish: ${{ needs.publish-npm.result == 'success' && '✅' || needs.publish-npm.result == 'skipped' && '⏭️' || '❌' }}
+        EOF

@@ -1,6 +1,6 @@
 # mft167x
 
-[![Python Release](https://github.com/the78mole/mft167x/actions/workflows/pypi-publish.yml/badge.svg)](https://github.com/the78mole/mft167x/actions/workflows/pypi-publish.yml) [![Python Tests](https://github.com/the78mole/mft167x/actions/workflows/python-tests.yml/badge.svg)](https://github.com/the78mole/mft167x/actions/workflows/python-tests.yml) [![PyPI](https://img.shields.io/pypi/v/mft167x?label=mft167x)](https://pypi.org/project/mft167x/) [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/mft167x/)
+[![Python Release](https://github.com/the78mole/mft167x/actions/workflows/pypi-publish.yml/badge.svg)](https://github.com/the78mole/mft167x/actions/workflows/pypi-publish.yml) [![Python Tests](https://github.com/the78mole/mft167x/actions/workflows/python-tests.yml/badge.svg)](https://github.com/the78mole/mft167x/actions/workflows/python-tests.yml) [![TypeScript Tests](https://github.com/the78mole/mft167x/actions/workflows/typescript-tests.yml/badge.svg)](https://github.com/the78mole/mft167x/actions/workflows/typescript-tests.yml) [![PyPI](https://img.shields.io/pypi/v/mft167x?label=mft167x)](https://pypi.org/project/mft167x/) [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/mft167x/)
 [![GitHub issues](https://img.shields.io/github/issues/the78mole/mft167x)](https://github.com/the78mole/mft167x/issues) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://renovatebot.com) [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv) [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 Libraries and command line tools for the **Fluke 1672 / 1673 FC / 1674 FC** multifunction
@@ -28,7 +28,7 @@ results.
 | Package | Language | Content | Status |
 |---|---|---|---|
 | [`mft167x`](python/packages/mft167x/) | Python | Library and CLI | ✅ reading and writing projects |
-| `@the78mole/mft167x` | TypeScript | Library and CLI for Node.js and the browser (Web Serial / WebUSB) | 🚧 planned |
+| [`@the78mole/mft167x`](typescript/) | TypeScript | Library and CLI for the browser (Web Serial, WebUSB, Web Bluetooth) and Node.js | ✅ reading and writing projects |
 | MCP server | Python | Access for AI assistants | 🚧 planned |
 
 ## Quick start (Python)
@@ -48,6 +48,23 @@ mft167x --ble list-projects
 See the [Python package README](python/packages/mft167x/README.md) for all commands and the
 library API.
 
+## Quick start (TypeScript)
+
+```bash
+npm install @the78mole/mft167x
+```
+
+```ts
+import { requestWebSerialTester } from "@the78mole/mft167x";
+
+const tester = await requestWebSerialTester(); // in a click handler, Chrome / Edge
+console.log(await tester.identify());
+const project = await tester.readProject("00000004");
+```
+
+In Node.js use `openSerialTester()` from `@the78mole/mft167x/node`; the package also has a CLI
+(`npx @the78mole/mft167x list-projects`). See the [TypeScript package README](typescript/README.md).
+
 ## Documentation
 
 | Document | Content |
@@ -62,7 +79,7 @@ library API.
 | Tester | Firmware | Protocol | Status |
 |---|---|---|---|
 | 1674 FC | 1.1.1 | 2 | ✅ reading verified on hardware |
-| 1674 FC | 1.3.x | ? | not verified yet |
+| 1674 FC | 1.3.1 | 5 | ✅ reading and writing verified on hardware |
 | 1672, 1673 FC | – | – | expected to work, not verified |
 
 Reports from other models and firmware versions are welcome: please open an issue with the
@@ -73,7 +90,7 @@ output of `mft167x identify`.
 ```
 spec/          protocol description, Avro schema, fixtures (shared by all languages)
 python/        uv workspace with the Python packages
-typescript/    TypeScript package (planned)
+typescript/    TypeScript package @the78mole/mft167x
 ```
 
 Releases are tagged per language: `py/vX.Y.Z` and `ts/vX.Y.Z`.

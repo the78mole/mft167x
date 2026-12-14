@@ -1,0 +1,86 @@
+{
+  "name": "@the78mole/mft167x",
+  "version": "0.0.0",
+  "description": "TypeScript library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers (Web Serial, WebUSB, Web Bluetooth, Node.js)",
+  "type": "module",
+  "license": "MIT",
+  "author": "Daniel Glaser",
+  "homepage": "https://github.com/the78mole/mft167x/tree/main/typescript#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/the78mole/mft167x.git",
+    "directory": "typescript"
+  },
+  "bugs": "https://github.com/the78mole/mft167x/issues",
+  "keywords": [
+    "fluke",
+    "1674",
+    "1673",
+    "1672",
+    "installation tester",
+    "multifunction tester",
+    "MFT",
+    "IEC 60364-6",
+    "web serial",
+    "webusb",
+    "web bluetooth",
+    "avro"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mft167x": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "sync-schema": "node scripts/sync-schema.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  },
+  "peerDependencies": {
+    "serialport": ">=12"
+  },
+  "peerDependenciesMeta": {
+    "serialport": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/w3c-web-serial": "^1.0.9",
+    "@types/w3c-web-usb": "^1.0.14",
+    "@types/web-bluetooth": "^0.0.22",
+    "@vitest/coverage-v8": "^5.1.2",
+    "prettier": "^3.10.2",
+    "serialport": "^13.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

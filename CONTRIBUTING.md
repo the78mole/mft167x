@@ -9,7 +9,7 @@ and the libraries for the Fluke 1672 / 1673 FC / 1674 FC testers.
 |---|---|
 | `spec/` | Protocol description, Avro schema and recorded fixtures – the common reference for all languages |
 | `python/` | uv workspace with the Python packages (`packages/mft167x`: library and CLI) |
-| `typescript/` | TypeScript package (planned) |
+| `typescript/` | TypeScript package `@the78mole/mft167x` (library and CLI) |
 
 A change to the protocol should update `spec/protocol.md` and all implementations in the same
 pull request.
@@ -32,6 +32,18 @@ uv run pytest --cov
 uv run mft167x --help
 ```
 
+### TypeScript
+
+Needs Node.js 20 or higher.
+
+```bash
+cd mft167x/typescript
+npm ci
+npm test
+npm run typecheck
+npm run build && node dist/cli.js --help
+```
+
 ### Pre-commit
 
 ```bash
@@ -49,7 +61,7 @@ on real hardware it is usually easier to work on the host.
 
 - Unit tests must run without hardware. Use the fake transports in the test suites or the
   recorded data in `spec/fixtures/`.
-- Aim for at least 80 % coverage on new code; CI enforces this for the Python package.
+- Aim for at least 80 % coverage on new code; CI enforces this for both packages.
 - If you test on real hardware, please note model, firmware and protocol version
   (`mft167x identify`) in the pull request.
 
