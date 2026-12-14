@@ -16,8 +16,8 @@ this package follows the Python package [`mft167x`](https://pypi.org/project/mft
 - Read the project list and complete projects with all measurement results, set the clock, write and
   delete projects
 - Transports: **Web Serial** (Chrome / Edge desktop), **WebUSB** (Chrome on Android),
-  **Web Bluetooth** (read-only, like the tester's Bluetooth interface) and **Node.js**
-  ([`serialport`](https://serialport.io))
+  **Web Bluetooth** (read-only, like the tester's Bluetooth interface), **Node.js** over USB
+  ([`serialport`](https://serialport.io)) and Node.js over Bluetooth on Linux ([`node-ble`](https://github.com/chrvadala/node-ble), BlueZ)
 - Own Avro implementation (object container files, deflate via [`fflate`](https://github.com/101arrowz/fflate)),
   no Node.js built-ins in the browser code
 - TypeScript types for the complete project data model, generated from the tester's Avro schema
@@ -27,7 +27,8 @@ this package follows the Python package [`mft167x`](https://pypi.org/project/mft
 
 ```bash
 npm install @the78mole/mft167x
-npm install serialport          # only for Node.js
+npm install serialport          # only for Node.js over USB
+npm install node-ble            # only for Node.js over Bluetooth (Linux)
 ```
 
 ## Browser
@@ -82,6 +83,16 @@ await tester.close();
 
 On Linux your user needs access to the serial port (usually group `dialout`).
 
+Over Bluetooth (Linux with BlueZ; Bluetooth has to be switched on in the tester's settings):
+
+```ts
+import { openBleTester } from "@the78mole/mft167x/node";
+
+const tester = await openBleTester(); // the one tester in range, or pass its address
+const list = await tester.readProjectList();
+await tester.close();
+```
+
 ## CLI
 
 ```bash
@@ -93,9 +104,12 @@ npx @the78mole/mft167x set-time
 npx @the78mole/mft167x write-project kitchen.json [--replace]
 npx @the78mole/mft167x delete-project K4711
 npx @the78mole/mft167x --port /dev/ttyACM0 identify
+npx @the78mole/mft167x --ble list-projects                 # Bluetooth, Linux
+npx @the78mole/mft167x --address 00:16:A4:12:34:56 get-time
 ```
 
-The CLI uses USB and needs `serialport`. `write-project` takes the same JSON layouts as the Python
+The CLI needs `serialport` for USB and `node-ble` for Bluetooth. Over Bluetooth everything except
+`write-project` and `delete-project` works. `write-project` takes the same JSON layouts as the Python
 CLI (snake_case keys such as `test_points` and camelCase keys are both accepted), a full project as
 printed by `read-project --json`, or an `.avro` file.
 
@@ -131,3 +145,13 @@ npm run sync-schema    # after a change to spec/schema/queeg_project.avsc
 
 The tests use the synthetic fixtures in [`spec/fixtures/synthetic/`](../spec/fixtures/synthetic/),
 written by the Python package and fastavro, so both implementations are checked against each other.
+
+## Tested hardware
+
+Fluke 1674 FC, firmware 1.3.1 (protocol version 5):
+
+- USB (Node.js): identify, project list, all projects, clock read/set, writing projects (also with
+  measurement results), refusing a duplicate code, `--replace`, deleting
+- Bluetooth (Node.js, BlueZ): identify, project list, all projects (same content as over USB), clock
+  read/set
+- Browser (Web Serial, WebUSB, Web Bluetooth): not yet tested with a device

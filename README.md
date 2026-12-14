@@ -62,7 +62,8 @@ console.log(await tester.identify());
 const project = await tester.readProject("00000004");
 ```
 
-In Node.js use `openSerialTester()` from `@the78mole/mft167x/node`; the package also has a CLI
+In Node.js use `openSerialTester()` (USB) or `openBleTester()` (Bluetooth, Linux) from
+`@the78mole/mft167x/node`; the package also has a CLI
 (`npx @the78mole/mft167x list-projects`). See the [TypeScript package README](typescript/README.md).
 
 ## Documentation

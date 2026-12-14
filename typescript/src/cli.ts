@@ -1,20 +1,22 @@
 #!/usr/bin/env node
-/** Command line interface (Node.js, USB serial port) for the 167x tester family. */
+/** Command line interface (Node.js, USB serial port or Bluetooth on Linux) for the 167x tester family. */
 
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
+import type { Mft167xBleClient } from "./ble.js";
 import { Mft167xClient } from "./client.js";
 import { ProjectExistsError, ProtocolError, TransportError } from "./errors.js";
 import { buildProject, encodeProject, projectCodeOf, type ProjectLayout } from "./project.js";
 import { decodeAvroContainer } from "./protocol.js";
 import { NodeSerialChannel, findSerialPort } from "./transports/node.js";
+import { openBleTester } from "./transports/nodeble.js";
 import type { QueegProject, Result, Test } from "./types.js";
 
-const USAGE = `Usage: mft167x [--port <path>] [--timeout <s>] <command> [options]
+const USAGE = `Usage: mft167x [--port <path> | --ble [--address <addr>]] [--timeout <s>] <command> [options]
 
-Talk to a Fluke 1672 / 1673 FC / 1674 FC installation tester over USB.
+Talk to a Fluke 1672 / 1673 FC / 1674 FC installation tester over USB or Bluetooth.
 
 Commands:
   identify                       Show model, firmware and serial number (ID)
@@ -29,6 +31,9 @@ Commands:
 
 Options:
   --port <path>     Serial port (default: auto-detect by USB VID/PID 1D6B:0104)
+  --ble             Connect over Bluetooth Low Energy instead of USB (Linux/BlueZ, needs
+                    node-ble; read-only: everything except write-project / delete-project)
+  --address <addr>  Bluetooth address of the tester (implies --ble; default: the one in range)
   --timeout <s>     Timeout for text commands in seconds (default 10)
   -h, --help        Show this help
   -v, --version     Show the version`;
@@ -116,6 +121,8 @@ async function main(argv: string[]): Promise<number> {
     allowPositionals: true,
     options: {
       port: { type: "string" },
+      ble: { type: "boolean", default: false },
+      address: { type: "string" },
       timeout: { type: "string", default: "10" },
       json: { type: "boolean", default: false },
       yes: { type: "boolean", default: false },
@@ -150,6 +157,15 @@ async function main(argv: string[]): Promise<number> {
     throw new UsageError(`${command} needs an argument.`);
   }
 
+  const useBle = values.ble || values.address !== undefined;
+  if (useBle && values.port)
+    throw new UsageError("--port is for USB and cannot be combined with --ble / --address.");
+  if (useBle && (command === "write-project" || command === "delete-project")) {
+    throw new UsageError(
+      `${command} is only possible over USB; the tester's Bluetooth interface is read-only.`,
+    );
+  }
+
   // Load the file and ask for confirmations before touching the tester.
   const file = command === "write-project" ? loadProjectFile(arg!) : null;
   if (
@@ -167,14 +183,21 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  const port = values.port ?? (await findSerialPort());
-  const textMs = Number(values.timeout) * 1000;
-  const client = new Mft167xClient(await NodeSerialChannel.open(port), { textMs });
+  const timeoutMs = Number(values.timeout) * 1000;
+  let label: string;
+  let client: Mft167xClient | Mft167xBleClient;
+  if (useBle) {
+    label = values.address ? `Bluetooth ${values.address}` : "Bluetooth";
+    client = await openBleTester(values.address, { replyTimeoutMs: timeoutMs });
+  } else {
+    label = values.port ?? (await findSerialPort());
+    client = new Mft167xClient(await NodeSerialChannel.open(label), { textMs: timeoutMs });
+  }
   try {
     switch (command) {
       case "identify": {
         const info = await client.identify();
-        console.log(`Connection:        ${port}`);
+        console.log(`Connection:        ${label}`);
         console.log(`Device:            ${info.name}`);
         console.log(`Firmware version:  ${info.version}`);
         console.log(`Protocol version:  ${info.protocolVersion}`);
@@ -226,6 +249,7 @@ async function main(argv: string[]): Promise<number> {
         break;
       }
       case "write-project": {
+        if (!(client instanceof Mft167xClient)) break; // checked above
         const { code, payload } = file!;
         const codes = (await client.readProjectList()).data.projectList.map((p) => p.projectCode);
         if (codes.includes(code)) {
@@ -243,6 +267,7 @@ async function main(argv: string[]): Promise<number> {
         break;
       }
       case "delete-project": {
+        if (!(client instanceof Mft167xClient)) break; // checked above
         const codes = (await client.readProjectList()).data.projectList.map((p) => p.projectCode);
         if (!codes.includes(arg!))
           throw new ProtocolError(`Project ${JSON.stringify(arg)} not found on the tester.`);

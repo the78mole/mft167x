@@ -65,10 +65,14 @@
     "fflate": "^0.8.2"
   },
   "peerDependencies": {
-    "serialport": ">=12"
+    "serialport": ">=12",
+    "node-ble": ">=1.13"
   },
   "peerDependenciesMeta": {
     "serialport": {
+      "optional": true
+    },
+    "node-ble": {
       "optional": true
     }
   },
@@ -78,6 +82,7 @@
     "@types/w3c-web-usb": "^1.0.14",
     "@types/web-bluetooth": "^0.0.22",
     "@vitest/coverage-v8": "^5.1.2",
+    "node-ble": "^1.13.0",
     "prettier": "^3.10.2",
     "serialport": "^13.0.0",
     "typescript": "^7.0.2",
