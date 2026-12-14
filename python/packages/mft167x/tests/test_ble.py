@@ -5,15 +5,23 @@ from __future__ import annotations
 import asyncio
 import io
 import struct
+from typing import Any, ClassVar
 
 import fastavro
 import pytest
 
+import mft167x.ble as ble_module
 from mft167x.ble import (
+    CONTROL_POINT_UUID,
+    DATA_UUID,
+    DOWNLOAD_SERVICE_UUID,
     BleDownloader,
+    BleTransport,
     Mft167xBleClient,
     block_request,
     block_size_for_mtu,
+    find_ble_device,
+    find_ble_devices,
     parse_size_reply,
     size_request,
 )
@@ -180,3 +188,154 @@ def test_client_identify_without_version() -> None:
     transport = FakeBleTransport({b"\x80": avro_export(version="")})
     with pytest.raises(ProtocolError, match="identification"):
         Mft167xBleClient(transport=transport).identify()
+
+
+def test_reply_skips_noise_and_late_replies() -> None:
+    export = avro_export(filler=10)
+
+    async def go() -> bytes:
+        dl: BleDownloader
+
+        async def write(command: bytes) -> None:
+            if command[0] == 0x80:
+                dl.on_control(b"")  # empty notification
+                dl.on_control(bytes([0x02, 0x82]))  # late reply to an earlier block request
+                dl.on_control(bytes([0x02, 0x80]) + struct.pack("<I", len(export)))
+            else:
+                _, offset, length = struct.unpack("<BII", command)
+                dl.on_data(export[offset : offset + length])
+                dl.on_control(bytes([0x02, 0x82]))
+
+        dl = BleDownloader(write, reply_timeout=1.0)
+        return await dl.download(size_request())
+
+    assert asyncio.run(go()) == export
+
+
+def test_unexpected_status_is_reported() -> None:
+    async def go() -> None:
+        dl: BleDownloader
+
+        async def write(command: bytes) -> None:
+            dl.on_control(bytes([0x07, command[0]]))
+
+        dl = BleDownloader(write, reply_timeout=1.0)
+        await dl.download(size_request())
+
+    with pytest.raises(ProtocolError, match="Unexpected reply"):
+        asyncio.run(go())
+
+
+class FakeBleak:
+    """Stand-in for the bleak module; the client answers like a tester."""
+
+    devices: ClassVar[list[tuple[str, str | None]]] = [("00:16:A4:00:00:01", "1674FC")]
+    exports: ClassVar[dict[bytes, bytes]] = {}
+    mtu = 512
+    connected: ClassVar[list[bool]] = []
+
+    class _Device:
+        def __init__(self, address: str, name: str | None) -> None:
+            self.address = address
+            self.name = name
+
+    class BleakScanner:
+        @staticmethod
+        async def discover(timeout: float, service_uuids: list[str]) -> list[Any]:
+            assert service_uuids == [DOWNLOAD_SERVICE_UUID]
+            return [FakeBleak._Device(a, n) for a, n in FakeBleak.devices]
+
+        @staticmethod
+        async def find_device_by_address(address: str, timeout: float) -> Any:
+            for a, n in FakeBleak.devices:
+                if a == address:
+                    return FakeBleak._Device(a, n)
+            return None
+
+    class BleakClient:
+        def __init__(self, device: Any, timeout: float) -> None:
+            self.mtu_size = 23
+            self.callbacks: dict[str, Any] = {}
+            self.prepared = b""
+
+            class Backend:
+                async def _acquire_mtu(inner) -> None:
+                    self.mtu_size = FakeBleak.mtu
+
+            self._backend = Backend()
+
+        async def connect(self) -> None:
+            FakeBleak.connected.append(True)
+
+        async def disconnect(self) -> None:
+            FakeBleak.connected.append(False)
+
+        async def start_notify(self, uuid: str, callback: Any) -> None:
+            self.callbacks[uuid] = callback
+
+        async def write_gatt_char(self, uuid: str, data: bytes, response: bool) -> None:
+            assert uuid == CONTROL_POINT_UUID
+            assert response is False
+            control = self.callbacks[CONTROL_POINT_UUID]
+            op = data[0]
+            control(None, bytearray([0x01, op]))
+            if op in (0x80, 0x84):
+                if data not in FakeBleak.exports:
+                    control(None, bytearray([0x03, op]))
+                    return
+                self.prepared = FakeBleak.exports[data]
+                control(None, bytearray([0x02, op]) + struct.pack("<I", len(self.prepared)))
+            else:
+                _, offset, length = struct.unpack("<BII", data)
+                assert length <= self.mtu_size - 3
+                self.callbacks[DATA_UUID](None, bytearray(self.prepared[offset : offset + length]))
+                control(None, bytearray([0x02, op]))
+
+
+@pytest.fixture()
+def fake_bleak(monkeypatch: pytest.MonkeyPatch) -> type[FakeBleak]:
+    FakeBleak.devices = [("00:16:A4:00:00:01", "1674FC")]
+    FakeBleak.exports = {b"\x80": avro_export()}
+    FakeBleak.mtu = 512
+    FakeBleak.connected = []
+    monkeypatch.setattr(ble_module, "_import_bleak", lambda: FakeBleak)
+    return FakeBleak
+
+
+def test_scan(fake_bleak: type[FakeBleak]) -> None:
+    assert find_ble_devices(timeout=0.1) == [("00:16:A4:00:00:01", "1674FC")]
+    assert find_ble_device(timeout=0.1) == "00:16:A4:00:00:01"
+
+    fake_bleak.devices = []
+    with pytest.raises(TransportError, match="No tester found"):
+        find_ble_device(timeout=0.1)
+
+    fake_bleak.devices = [("A", "1674FC"), ("B", "1673FC")]
+    with pytest.raises(TransportError, match="Several testers"):
+        find_ble_device(timeout=0.1)
+
+
+@pytest.mark.parametrize("mtu", [512, 23])
+def test_client_over_fake_bleak(fake_bleak: type[FakeBleak], mtu: int) -> None:
+    fake_bleak.mtu = mtu
+    with Mft167xBleClient(timeout=1.0) as client:
+        assert client.identify().serial_number == "6952014"
+        with pytest.raises(ProtocolError, match="rejected"):
+            client.read_project("nope")
+    assert fake_bleak.connected == [True, False]
+
+
+def test_transport_unknown_address(fake_bleak: type[FakeBleak]) -> None:
+    with pytest.raises(TransportError, match="not found"):
+        BleTransport("11:22:33:44:55:66", connect_timeout=0.1)
+    assert fake_bleak.connected == []
+
+
+def test_transport_disconnects_when_setup_fails(fake_bleak: type[FakeBleak], monkeypatch: pytest.MonkeyPatch) -> None:
+    async def broken(self: Any, uuid: str, callback: Any) -> None:
+        raise TransportError("notify failed")
+
+    monkeypatch.setattr(FakeBleak.BleakClient, "start_notify", broken)
+    with pytest.raises(TransportError, match="notify failed"):
+        BleTransport("00:16:A4:00:00:01")
+    assert fake_bleak.connected == [True, False]
