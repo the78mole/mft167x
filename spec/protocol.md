@@ -144,7 +144,8 @@ sequenceDiagram
 ```
 
 Framing: read up to the first `\r` (ACK, expected `0`), then up to the next `\r` (size as
-decimal ASCII), then exactly `size` raw bytes. Skip one optional `\n` after each `\r`.
+decimal ASCII), then exactly `size` raw bytes. Skip one optional `\n` after each `\r`; it may
+arrive in a later USB packet than the `\r`.
 After switching to payload mode the client must not look for `\r` any more, because the
 binary payload may contain that byte.
 
@@ -156,6 +157,10 @@ timestamps, short client and site info), without circuits and measurements:
 
 Same frame as `RLP`, with the project code as parameter, e.g. `QRP 00000004\r`. The payload
 is a complete `QueegProject` (see [Data model](#data-model)).
+
+For an unknown project code the tester still answers with ACK `0` and a container whose project
+record is empty (empty `projectCode`, no distribution boards; firmware 1.3.1). A client should
+check the project code of the answer.
 
 ### `QWP <length>` – write a project
 
@@ -208,8 +213,12 @@ distribution board, 14 per circuit and 14 per test point (see
 points can otherwise only be created on the tester itself. A test point needs only `code` and
 `name`; the tester adds its test slots like for a circuit.
 
-Not tested yet: writing projects that already contain measurement results, e.g. a project
-read with `QRP`, changed and written back.
+Projects that already contain measurement results can be written as well: a project read with
+`QRP`, given a new `projectCode` and sent back unchanged otherwise was accepted, and reading it
+again returned all its results (1674 FC, firmware 1.3.1, a project with 3 results).
+
+In the exports (`QRP`, Bluetooth download) only `projectId` is filled; `distributionBoardId`,
+`circuitId` and `testPointId` are empty, also for projects created on the tester (firmware 1.3.1).
 
 The Avro schema to use is the tester's own (see [`schema/queeg_project.avsc`](schema/queeg_project.avsc)),
 deflate-compressed. Firmware before protocol version 4 used the same schema without
@@ -226,7 +235,7 @@ sequenceDiagram
 ```
 
 Deletes the project including all its measurements, without a confirmation on the tester.
-Verified on a 1674 FC with firmware 1.3.1.
+Verified on a 1674 FC with firmware 1.3.1. For an unknown project code the status is `2`.
 
 ### `XG` / `XS` – read and set the clock
 
@@ -304,7 +313,8 @@ sequenceDiagram
 ```
 
 The result is the same Avro container as over USB. The tester builds a fresh export for every
-request, so `resultId` GUIDs, `creationDate`, `lastUpdateTimestamp` and the empty-default
+request, so `resultId` GUIDs, `creationDate`, `lastUpdateTimestamp`,
+`lastUpdateMeasurementTimestamp` and the empty-default
 `client.code` / `site.code` change between two downloads of the same project; the measurement
 content stays identical. The `data.version` field holds the same identification line as the
 answer to `ID` (`FLUKE1674FC,1.3.1,5,1,<hardware revision>,<serial number>`).
@@ -328,9 +338,9 @@ Not available over Bluetooth: writing (`QWP`) and deleting (`QDP`) projects.
 ## Payload format: Apache Avro
 
 Project lists and projects are standard **Avro object container files** with codec
-`deflate`. The schema is embedded in the container header, so any Avro library (e.g.
-`fastavro` in Python, `avsc` in JavaScript) can decode a payload without a hand-written
-schema. Reading is therefore robust against schema changes in new firmware; writing must
+`deflate`. The schema is embedded in the container header, so any Avro reader (e.g.
+`fastavro` in Python, or the small implementation in the TypeScript package) can decode a
+payload without a hand-written schema. Reading is therefore robust against schema changes in new firmware; writing must
 match what the firmware expects.
 
 The complete schema of a single project (`Queeg.QueegProject`) is in
@@ -526,8 +536,10 @@ only checks the total of 3000 nodes, as does this repository.
   existing projects during the update, 1.3.0 improved the stability of sending projects to
   the tester.
 - The Python implementation was verified with firmware 1.1.1 (protocol version 2) and with
-  firmware 1.3.1 (protocol version 5); writing and deleting projects only with 1.3.1. The embedded Avro schema of 1.3.1 is
-  identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
+  firmware 1.3.1 (protocol version 5); writing and deleting projects only with 1.3.1. The
+  TypeScript implementation was verified with firmware 1.3.1 over USB (reading, writing,
+  deleting, clock) and over Bluetooth Low Energy with Node.js / BlueZ (reading, clock).
+  The embedded Avro schema of 1.3.1 is identical to [`schema/queeg_project.avsc`](schema/queeg_project.avsc) (same canonical form).
 
 ## Open points
 
@@ -536,7 +548,7 @@ only checks the total of 3000 nodes, as does this repository.
 - [ ] Collect valid values for `ProtectiveDeviceRoe.typeRoe`, `ConductorRoe.typeRoe`, `systemType`, `nrOfPhases`.
 - [x] Test `QWP` with a throwaway project (firmware 1.3.1, including test points).
 - [x] Test `QDP` (firmware 1.3.1).
-- [ ] Test writing a project that already contains measurement results.
+- [x] Test writing a project that already contains measurement results (works, firmware 1.3.1).
 - [ ] Record real sessions (anonymised) as fixtures in [`fixtures/`](fixtures/).
 - [x] EV chargers: check whether firmware 1.3.x offers a combined RCD type A + RDC-DD test (it does not, 1.3.1).
 - [ ] Find out what the loop test parameter `Wire Count` (`EV OFF`) of firmware 1.3.1 switches.

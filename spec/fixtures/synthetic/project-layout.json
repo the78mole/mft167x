@@ -1,0 +1,36 @@
+{
+  "code": "K4711",
+  "name": "Küche Müller",
+  "client": {
+    "name": "Smith",
+    "street": "Main Street 1",
+    "postal_code": "10115",
+    "city": "Berlin"
+  },
+  "site": {
+    "name": "Workshop"
+  },
+  "boards": [
+    {
+      "code": "V1",
+      "name": "Main board",
+      "circuits": [
+        {
+          "code": "C1",
+          "name": "Sockets",
+          "test_points": [
+            {
+              "code": "M1",
+              "name": "Socket left"
+            }
+          ]
+        },
+        {
+          "code": "C2",
+          "name": "Wallbox",
+          "description": "EV charger"
+        }
+      ]
+    }
+  ]
+}

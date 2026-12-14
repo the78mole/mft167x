@@ -27,3 +27,18 @@ repos:
     rev: 0.40.0
     hooks:
       - id: check-github-workflows
+
+  - repo: local
+    hooks:
+      - id: prettier-typescript
+        name: Prettier (typescript/)
+        entry: bash -c 'cd typescript && npx --no-install prettier --check .'
+        language: system
+        files: ^typescript/
+        pass_filenames: false
+      - id: tsc-typescript
+        name: TypeScript type check (typescript/)
+        entry: bash -c 'cd typescript && npx --no-install tsc -p tsconfig.json --noEmit'
+        language: system
+        files: ^typescript/.*\.ts$
+        pass_filenames: false

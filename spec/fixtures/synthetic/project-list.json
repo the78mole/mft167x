@@ -1,0 +1,53 @@
+{
+  "data": {
+    "version": "FLUKE1674FC,1.3.1,5,1,0,12345678",
+    "projectList": [
+      {
+        "projectCode": "00000001",
+        "projectName": "Demo house",
+        "projectId": "1",
+        "creationDate": 1765000000000,
+        "lastUpdateTimestamp": 1765000100000,
+        "lastUpdateMeasurementTimestamp": 0,
+        "inspectionTemplateReference": "IEC 60364-6",
+        "region": "Germany",
+        "projectDescription": {
+          "status": "Open"
+        },
+        "client": {
+          "code": "Default",
+          "name": "Default",
+          "clientId": "1"
+        },
+        "site": {
+          "code": "Default",
+          "name": "Default",
+          "siteId": "1"
+        }
+      },
+      {
+        "projectCode": "K4711",
+        "projectName": "Küche Müller",
+        "projectId": "2",
+        "creationDate": 1765000000001,
+        "lastUpdateTimestamp": 1765000100001,
+        "lastUpdateMeasurementTimestamp": 0,
+        "inspectionTemplateReference": "IEC 60364-6",
+        "region": "Germany",
+        "projectDescription": {
+          "status": "Open"
+        },
+        "client": {
+          "code": "Default",
+          "name": "Default",
+          "clientId": "1"
+        },
+        "site": {
+          "code": "Default",
+          "name": "Default",
+          "siteId": "1"
+        }
+      }
+    ]
+  }
+}
