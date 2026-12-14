@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from click.testing import CliRunner
@@ -207,3 +207,47 @@ def test_list_projects_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(FakeClient, "read_project_list", lambda self: {"data": {"projectList": []}})
     result = run("list-projects")
     assert "No projects" in result.output
+
+
+class FakeBleClient(FakeClient):
+    """Stand-in for Mft167xBleClient; remembers the address it was opened with."""
+
+    opened_with: ClassVar[list[str | None]] = []
+
+    def __init__(self, address: str | None = None, timeout: float = 10.0) -> None:
+        FakeBleClient.opened_with.append(address)
+
+
+@pytest.fixture()
+def fake_ble(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeBleClient.opened_with = []
+    monkeypatch.setattr(cli_module, "Mft167xBleClient", FakeBleClient)
+
+
+@pytest.mark.usefixtures("fake_ble")
+def test_ble_identify_and_address() -> None:
+    result = run("--ble", "identify")
+    assert result.exit_code == 0
+    assert "Bluetooth" in result.output
+    assert FakeBleClient.opened_with == [None]
+
+    result = run("--address", "00:11:22:33:44:55", "list-projects")
+    assert result.exit_code == 0
+    assert "Demo" in result.output
+    assert FakeBleClient.opened_with == [None, "00:11:22:33:44:55"]
+
+
+@pytest.mark.usefixtures("fake_ble")
+def test_ble_and_port_are_exclusive() -> None:
+    result = run("--ble", "--port", "/dev/ttyACM0", "identify")
+    assert result.exit_code != 0
+    assert "--port" in result.output
+
+
+@pytest.mark.usefixtures("fake_ble")
+@pytest.mark.parametrize("command", [["get-time"], ["set-time", "--yes"]])
+def test_clock_is_usb_only(command: list[str]) -> None:
+    result = run("--ble", *command)
+    assert result.exit_code == 1
+    assert "not available over Bluetooth" in result.output
+    assert FakeBleClient.opened_with == []

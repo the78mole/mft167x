@@ -43,6 +43,41 @@ def _normalize_name(name: str) -> str:
     return "".join(name.split()).strip().upper()
 
 
+def parse_identification(line: str) -> DeviceInfo:
+    """Parse the comma-separated identification line, e.g. ``FLUKE1674FC,1.3.1,5,1,<n>,<serial>``.
+
+    The tester sends this line as the answer to ``ID`` and also writes it into
+    the ``data.version`` field of every Avro export.
+    """
+    fields = [f.strip() for f in line.split(",")]
+    raw_name = fields[0] if fields else ""
+    name = _normalize_name(raw_name)
+    version = fields[1] if len(fields) > 1 else ""
+    protocol_version: int | None = None
+    if len(fields) > 2:
+        try:
+            protocol_version = int(fields[2])
+        except ValueError:
+            protocol_version = None
+
+    serial_number = fields[_SERIAL_NUMBER_FIELD_INDEX] if len(fields) > _SERIAL_NUMBER_FIELD_INDEX else None
+    extra_fields = tuple(f for i, f in enumerate(fields) if i not in (0, 1, 2, _SERIAL_NUMBER_FIELD_INDEX))
+
+    if name not in KNOWN_INSTRUMENT_NAMES:
+        raise ProtocolError(
+            f"Unknown or unsupported instrument type: {raw_name!r} (expected one of {sorted(KNOWN_INSTRUMENT_NAMES)})"
+        )
+
+    return DeviceInfo(
+        name=name,
+        version=version,
+        protocol_version=protocol_version,
+        serial_number=serial_number,
+        extra_fields=extra_fields,
+        raw=line,
+    )
+
+
 def decode_avro_container(payload: bytes) -> dict[str, Any]:
     """Decode an Avro object container file (the schema is embedded in its header)."""
     records = list(fastavro.reader(io.BytesIO(payload)))
@@ -86,35 +121,7 @@ class Mft167xClient:
         lines = response.split("\r")
         if lines[0] != "0" or len(lines) < 2:
             raise ProtocolError(f"Unexpected ID response: {response!r}")
-
-        fields = [f.strip() for f in lines[1].split(",")]
-        raw_name = fields[0] if fields else ""
-        name = _normalize_name(raw_name)
-        version = fields[1] if len(fields) > 1 else ""
-        protocol_version: int | None = None
-        if len(fields) > 2:
-            try:
-                protocol_version = int(fields[2])
-            except ValueError:
-                protocol_version = None
-
-        serial_number = fields[_SERIAL_NUMBER_FIELD_INDEX] if len(fields) > _SERIAL_NUMBER_FIELD_INDEX else None
-        extra_fields = tuple(f for i, f in enumerate(fields) if i not in (0, 1, 2, _SERIAL_NUMBER_FIELD_INDEX))
-
-        if name not in KNOWN_INSTRUMENT_NAMES:
-            raise ProtocolError(
-                f"Unknown or unsupported instrument type: {raw_name!r} "
-                f"(expected one of {sorted(KNOWN_INSTRUMENT_NAMES)})"
-            )
-
-        return DeviceInfo(
-            name=name,
-            version=version,
-            protocol_version=protocol_version,
-            serial_number=serial_number,
-            extra_fields=extra_fields,
-            raw=lines[1],
-        )
+        return parse_identification(lines[1])
 
     def read_project_list(self) -> dict[str, Any]:
         """Send ``RLP`` and return the decoded project list.

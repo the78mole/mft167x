@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/the78mole/mft167x/blob/main/LICENSE)
 
 Python library and CLI to talk directly to the **Fluke 1672 / 1673 FC / 1674 FC** multifunction
-installation testers over their serial interface (USB-C), without TruTest.
+installation testers over their serial interface (USB-C) or Bluetooth Low Energy, without TruTest.
 
 Part of the [mft167x](https://github.com/the78mole/mft167x) project. The protocol itself is
 described in [`spec/protocol.md`](https://github.com/the78mole/mft167x/blob/main/spec/protocol.md).
@@ -18,6 +18,17 @@ uv add mft167x               # as a library in your project
 
 On Linux your user needs access to the serial port (usually group `dialout`). The tester shows up
 as `/dev/ttyACM<n>`.
+
+For Bluetooth Low Energy install the `ble` extra (pulls in [bleak](https://github.com/hbldh/bleak)):
+
+```bash
+uv tool install "mft167x[ble]"
+uv add "mft167x[ble]"
+```
+
+Bluetooth has to be switched on in the tester's settings. Over Bluetooth only reading is
+possible: `identify`, `list-projects` and `read-project`. The clock and writing or deleting
+projects need USB.
 
 ## CLI
 
@@ -37,8 +48,12 @@ mft167x list-projects --json
 mft167x read-project 00000004
 mft167x read-project 00000004 --json
 
-# Give the port explicitly (e.g. over Bluetooth, where auto-detection does not work)
+# Give the serial port explicitly
 mft167x --port /dev/ttyACM0 identify
+
+# Over Bluetooth Low Energy: the one tester in range, or a given address
+mft167x --ble list-projects
+mft167x --address 00:16:A4:12:34:56 read-project 00000004 --json
 ```
 
 ## Library
@@ -56,6 +71,18 @@ with Mft167xClient(find_serial_port()) as tester:
     project = tester.read_project("00000004")
 ```
 
+Over Bluetooth Low Energy `Mft167xBleClient` offers the same read methods:
+
+```python
+from mft167x import Mft167xBleClient, find_ble_devices
+
+print(find_ble_devices())  # [(address, name), ...]
+
+with Mft167xBleClient() as tester:  # or Mft167xBleClient("00:16:A4:12:34:56")
+    info = tester.identify()
+    project = tester.read_project("00000004")
+```
+
 ## Status
 
 | Command | Function | Status |
@@ -66,5 +93,7 @@ with Mft167xClient(find_serial_port()) as tester:
 | `XG` / `XS` | Read / set clock | ✅ verified on hardware |
 | `QWP` | Write project | 🚧 planned |
 | `QDP` | Delete project | 🚧 planned |
+| BLE download | List and read projects over Bluetooth Low Energy | ✅ verified on hardware |
 
-Verified on a 1674 FC with firmware 1.1.1 (protocol version 2).
+Verified on a 1674 FC with firmware 1.1.1 (protocol version 2) and 1.3.1 (protocol version 5);
+the Bluetooth download with firmware 1.3.1.

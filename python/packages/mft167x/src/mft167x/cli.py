@@ -8,6 +8,7 @@ from typing import Any
 
 import click
 
+from mft167x.ble import Mft167xBleClient
 from mft167x.protocol import Mft167xClient, ProtocolError
 from mft167x.transport import TransportError, find_serial_port
 
@@ -19,14 +20,49 @@ from mft167x.transport import TransportError, find_serial_port
     help="Serial port (e.g. COM3 or /dev/ttyACM0). Default: auto-detect by USB VID/PID "
     "(does not work over Bluetooth - give the port explicitly there).",
 )
+@click.option(
+    "--ble",
+    is_flag=True,
+    help="Connect over Bluetooth Low Energy instead of USB (read-only: identify, list-projects, read-project).",
+)
+@click.option(
+    "--address",
+    default=None,
+    help="Bluetooth address of the tester (implies --ble). Default: the one tester in range.",
+)
 @click.option("--timeout", default=10.0, show_default=True, help="Timeout for text commands in seconds.")
 @click.version_option(package_name="mft167x")
 @click.pass_context
-def cli(ctx: click.Context, port: str | None, timeout: float) -> None:
-    """Talk to a Fluke 1672 / 1673 FC / 1674 FC installation tester over its serial interface."""
+def cli(ctx: click.Context, port: str | None, ble: bool, address: str | None, timeout: float) -> None:
+    """Talk to a Fluke 1672 / 1673 FC / 1674 FC installation tester over USB or Bluetooth."""
     ctx.ensure_object(dict)
+    use_ble = ble or address is not None
+    if use_ble and port:
+        raise click.UsageError("--port is for USB and cannot be combined with --ble / --address.")
     ctx.obj["port"] = port
+    ctx.obj["ble"] = use_ble
+    ctx.obj["address"] = address
     ctx.obj["timeout"] = timeout
+
+
+def _connection_label(ctx: click.Context) -> str:
+    if ctx.obj["ble"]:
+        return f"Bluetooth {ctx.obj['address']}" if ctx.obj["address"] else "Bluetooth"
+    return ctx.obj["port"]
+
+
+def _open_client(ctx: click.Context) -> Any:
+    """Open a USB or Bluetooth client, depending on the global options."""
+    if ctx.obj["ble"]:
+        return Mft167xBleClient(ctx.obj["address"], timeout=ctx.obj["timeout"])
+    port = _resolve_port(ctx)
+    ctx.obj["port"] = port
+    return Mft167xClient(port, timeout=ctx.obj["timeout"])
+
+
+def _require_usb(ctx: click.Context, what: str) -> None:
+    if ctx.obj["ble"]:
+        raise click.ClickException(f"{what} is not available over Bluetooth. Use the USB connection.")
 
 
 def _resolve_port(ctx: click.Context) -> str:
@@ -43,14 +79,13 @@ def _resolve_port(ctx: click.Context) -> str:
 @click.pass_context
 def identify(ctx: click.Context) -> None:
     """Show model, firmware and serial number (ID command)."""
-    port = _resolve_port(ctx)
     try:
-        with Mft167xClient(port, timeout=ctx.obj["timeout"]) as client:
+        with _open_client(ctx) as client:
             info = client.identify()
     except (ProtocolError, TransportError) as exc:
         raise click.ClickException(str(exc)) from exc
 
-    click.echo(f"Port:              {port}")
+    click.echo(f"Connection:        {_connection_label(ctx)}")
     click.echo(f"Device:            {info.name}")
     click.echo(f"Firmware version:  {info.version}")
     click.echo(f"Protocol version:  {info.protocol_version}")
@@ -62,10 +97,10 @@ def identify(ctx: click.Context) -> None:
 @cli.command("get-time")
 @click.pass_context
 def get_time(ctx: click.Context) -> None:
-    """Read the tester clock (XG command)."""
-    port = _resolve_port(ctx)
+    """Read the tester clock (XG command, USB only)."""
+    _require_usb(ctx, "Reading the tester clock")
     try:
-        with Mft167xClient(port, timeout=ctx.obj["timeout"]) as client:
+        with _open_client(ctx) as client:
             device_time = client.read_time()
     except (ProtocolError, TransportError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -76,12 +111,12 @@ def get_time(ctx: click.Context) -> None:
 @click.option("--yes", is_flag=True, help="Skip the confirmation and set the tester clock to the PC time right away.")
 @click.pass_context
 def set_time(ctx: click.Context, yes: bool) -> None:
-    """Set the tester clock to the current PC time (XS command)."""
+    """Set the tester clock to the current PC time (XS command, USB only)."""
+    _require_usb(ctx, "Setting the tester clock")
     if not yes:
         click.confirm("Set the tester clock to the current PC time now?", abort=True)
-    port = _resolve_port(ctx)
     try:
-        with Mft167xClient(port, timeout=ctx.obj["timeout"]) as client:
+        with _open_client(ctx) as client:
             client.write_time()
     except (ProtocolError, TransportError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -167,9 +202,8 @@ def _print_project_tree(project: dict[str, Any]) -> None:
 @click.pass_context
 def read_project(ctx: click.Context, project_code: str, as_json: bool) -> None:
     """Read one project including circuits and measurements (QRP command)."""
-    port = _resolve_port(ctx)
     try:
-        with Mft167xClient(port, timeout=ctx.obj["timeout"]) as client:
+        with _open_client(ctx) as client:
             result = client.read_project(project_code)
     except (ProtocolError, TransportError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -191,9 +225,8 @@ def read_project(ctx: click.Context, project_code: str, as_json: bool) -> None:
 @click.pass_context
 def list_projects(ctx: click.Context, as_json: bool) -> None:
     """List the projects stored on the tester (RLP command)."""
-    port = _resolve_port(ctx)
     try:
-        with Mft167xClient(port, timeout=ctx.obj["timeout"]) as client:
+        with _open_client(ctx) as client:
             result = client.read_project_list()
     except (ProtocolError, TransportError) as exc:
         raise click.ClickException(str(exc)) from exc

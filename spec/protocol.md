@@ -11,6 +11,8 @@ statement is an observation on real hardware, the firmware version is given.
 - Projects and project lists are transferred as **Apache Avro object container files**
   (codec `deflate`, schema embedded in the header).
 - There is no authentication and no encryption on this link.
+- Over **Bluetooth Low Energy** a read-only download service delivers the same Avro exports
+  (project list and projects), see [Bluetooth Low Energy download](#bluetooth-low-energy-download).
 
 ```mermaid
 flowchart LR
@@ -19,14 +21,14 @@ flowchart LR
     end
     subgraph Link["Transport"]
         USB["USB-C<br/>CDC-ACM serial port<br/>VID 1D6B / PID 0104"]
-        BT["Bluetooth serial port<br/>(if available)"]
+        BT["Bluetooth Low Energy<br/>download service<br/>(read-only)"]
     end
     subgraph DUT["Tester 1672 / 1673 FC / 1674 FC"]
         FW["Firmware<br/>ASCII command interpreter"]
     end
 
     APP -- "115200 8N1, ASCII + Avro" --> USB --> FW
-    APP -. "same protocol, no auto-detection" .-> BT -.-> FW
+    APP -. "binary commands, Avro exports" .-> BT -.-> FW
 ```
 
 ## Transport
@@ -81,22 +83,11 @@ CDC-ACM serial port (product string `FLK-167x Series`). Only the serial port is 
 
 ### Bluetooth
 
-The same command set is expected to work over a Bluetooth serial port, with the port
-selected manually because there is no VID/PID. Checked on a 1674 FC with firmware 1.3.1 and
-Fluke Connect switched on: there is **no Bluetooth serial port**. The radio is dual mode, but
-classic Bluetooth only offers the PnP information record (no RFCOMM / SPP). Over Bluetooth Low
-Energy the tester advertises as `1674FC` and offers:
-
-| Service | Characteristics |
-|---|---|
-| Device Information (`180A`) | model `FLUKE1674FC`, serial number, firmware, hardware revision, manufacturer `Fluke Mfg Co.` |
-| `b6981801-7562-11e2-b50d-00163e46f8fe` | `b698290e-…` (write without response, notify, indicate) |
-| `b6981809-7562-11e2-b50d-00163e46f8fe` (advertised) | `b698293f-…` (read, write without response, notify, indicate), `b6982940-…` (read, write, notify, indicate) |
-
-The two vendor services belong to Fluke Connect. They form a two-way channel, but it is not a
-serial port profile, and the commands of this document do **not** work over it: writing
-`ID\r` to `b6982940-…` only produced the two-byte notification `03 86` on `b698293f-…`, no text
-answer. Fluke Connect uses its own binary protocol there, which is not described here.
+There is **no Bluetooth serial port** (checked on a 1674 FC with firmware 1.3.1): the radio is
+dual mode, but classic Bluetooth only offers the PnP information record (no RFCOMM / SPP), so
+the ASCII commands of this document cannot be used over Bluetooth. Instead the tester offers a
+read-only **download service over Bluetooth Low Energy** that delivers the same Avro exports as
+`RLP` and `QRP`. See [Bluetooth Low Energy download](#bluetooth-low-energy-download).
 
 ## Command set
 
@@ -227,6 +218,69 @@ value, so interpreting it as UTC gives the local time shown on the tester.
 
 A tester clock that is far off (e.g. reset to an old date) makes all measurement
 timestamps wrong, so clients should check it before a test session.
+
+## Bluetooth Low Energy download
+
+Verified on a 1674 FC with firmware 1.3.1. Bluetooth has to be switched on in the tester's
+settings. The tester then advertises as `1674FC` with the download service UUID.
+
+| Service | Characteristic | Use |
+|---|---|---|
+| Device Information `180A` | `2A24` model, `2A25` serial number, `2A26` firmware, `2A27` hardware revision, `2A29` manufacturer | read |
+| `b6981809-7562-11e2-b50d-00163e46f8fe` (advertised) | `b698293f-…` **control point** | write without response (commands), notify (replies) |
+| | `b6982940-…` **data** | notify (export bytes) |
+| `b6981801-7562-11e2-b50d-00163e46f8fe` | `b698290e-…` | not used here |
+
+All vendor UUIDs share the suffix `-7562-11e2-b50d-00163e46f8fe`. The control point rejects
+writes with response ("Write Not Permitted"); use write without response.
+
+### Commands (control point)
+
+| Bytes | Meaning |
+|---|---|
+| `80` | Prepare the project list export (like `RLP`) and report its size |
+| `84` + project code in ASCII | Prepare one project export (like `QRP <projectCode>`) and report its size, e.g. `84 30 30 30 30 30 30 30 34` for `00000004` |
+| `82` + offset (u32 LE) + length (u32 LE) | Send `length` bytes of the prepared export from `offset` as data notifications (9 bytes in total) |
+| `83` | Cancel the running download |
+
+### Replies (control point notifications)
+
+| Bytes | Meaning |
+|---|---|
+| `01 <op>` | Command accepted |
+| `02 <op>` | Command completed; for `80` / `84` followed by the export size as u32 LE (`02 80 06 06 00 00` = 1542 bytes) |
+| `03 <op>` | Command failed, e.g. unknown project code or unknown command (an ASCII `ID` answers `03 86`) |
+
+### Sequence
+
+Request an MTU of 512 after connecting: the tester then hands out blocks of up to 500 bytes
+(with the default MTU of 23 only 20 bytes fit into one notification). The data notifications of a
+block may arrive before or after its `02 82` reply, so wait until the requested bytes are there.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant T as Tester
+    C->>T: enable notifications on control point and data
+    C->>T: 80 (or 84 + project code)
+    T-->>C: 01 80
+    T-->>C: 02 80 <size u32 LE>
+    loop until size bytes received
+        C->>T: 82 <offset u32 LE> <length u32 LE>
+        T-->>C: 01 82
+        T-->>C: data notifications (length bytes)
+        T-->>C: 02 82
+    end
+    Note over C: the bytes form an Avro object container file
+```
+
+The result is the same Avro container as over USB. The tester builds a fresh export for every
+request, so `resultId` GUIDs, `creationDate`, `lastUpdateTimestamp` and the empty-default
+`client.code` / `site.code` change between two downloads of the same project; the measurement
+content stays identical. The `data.version` field holds the same identification line as the
+answer to `ID` (`FLUKE1674FC,1.3.1,5,1,<hardware revision>,<serial number>`).
+
+Not available over Bluetooth: clock (`XG` / `XS`), writing (`QWP`) and deleting (`QDP`) projects.
 
 ## Payload format: Apache Avro
 
@@ -441,3 +495,4 @@ names to 20.
 - [ ] Find out what the loop test parameter `Wire Count` (`EV OFF`) of firmware 1.3.1 switches.
 - [x] Bluetooth: check whether the 1674 FC offers a serial port profile at all (it does not).
 - [x] Bluetooth: check whether the commands work over the Fluke Connect BLE characteristics (they do not).
+- [x] Bluetooth: read the project list and projects over the BLE download service (works, firmware 1.3.1).

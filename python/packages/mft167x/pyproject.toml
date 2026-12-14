@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Daniel Glaser" }]
 requires-python = ">=3.10"
-keywords = ["fluke", "1674", "1673", "1672", "installation tester", "multifunction tester", "MFT", "VDE 0100-600", "IEC 60364-6", "TruTest"]
+keywords = ["fluke", "1674", "1673", "1672", "installation tester", "multifunction tester", "MFT", "VDE 0100-600", "IEC 60364-6", "TruTest", "Bluetooth", "BLE"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -24,6 +24,10 @@ dependencies = [
     "fastavro>=1.9",
     "click>=8.1",
 ]
+
+[project.optional-dependencies]
+# Bluetooth Low Energy transport (read-only: project list and projects)
+ble = ["bleak>=1.0"]
 
 [project.urls]
 Homepage = "https://github.com/the78mole/mft167x"
