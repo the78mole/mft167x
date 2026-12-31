@@ -78,6 +78,10 @@ that touches a package creates a new release of that package:
 
 Each language has its own tag namespace: `py/vX.Y.Z` for Python, `ts/vX.Y.Z` for TypeScript.
 
+The TypeScript package is published to npm first; the tag and the GitHub release follow only if
+that worked. A release run can be repeated safely, because it skips a version that is already on
+npm and a release that already exists. Changes outside `typescript/` do not create a new version.
+
 ## Captures from real testers
 
 Captures are very welcome, because they are the only way to learn which values the firmware

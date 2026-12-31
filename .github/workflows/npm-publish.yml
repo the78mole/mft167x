@@ -1,7 +1,9 @@
 # Release workflow for the TypeScript package.
 #
-# Every push to main that touches typescript/ creates a new version (tag ts/vX.Y.Z),
-# a GitHub release and publishes @the78mole/mft167x to npm via Trusted Publishing (OIDC).
+# Every push to main that touches typescript/ publishes a new version of @the78mole/mft167x
+# to npm via Trusted Publishing (OIDC). The tag ts/vX.Y.Z and the GitHub release are only
+# created after the version is on npm. Both steps skip what already exists, so a run can be
+# repeated: a change to this file alone keeps the current version and releases nothing new.
 # The npm Trusted Publisher must point at this exact file name (npm-publish.yml) and the
 # environment "npm". Keep the publish step in this file - OIDC publishing does not work
 # from a reusable workflow.
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_target:
-        description: 'Publish target'
+        description: 'all: npm, then tag and GitHub release; npm-only: no tag or release; none: only calculate the version'
         required: true
         default: 'all'
         type: choice
@@ -89,42 +91,6 @@ jobs:
         **Git-Tag:** \`${{ steps.semver.outputs.version_tag }}\`
         EOF
 
-  create-release:
-    name: Create GitHub Release
-    needs: [version]
-    if: github.event_name == 'push' || github.event.inputs.publish_target == 'all'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Create Release
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        gh release create ${{ needs.version.outputs.version_tag }} \
-          --target ${{ github.sha }} \
-          --title "@the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}" \
-          --notes "## @the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}
-
-        TypeScript library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers (Web Serial, WebUSB, Web Bluetooth, Node.js).
-
-        ### Installation
-
-        \`\`\`bash
-        npm install @the78mole/mft167x@${{ needs.version.outputs.version }}
-        \`\`\`
-        " \
-          --latest=false
-
-        cat >> $GITHUB_STEP_SUMMARY <<EOF
-        ## 🏷️ GitHub Release erstellt
-
-        **Release:** [${{ needs.version.outputs.version_tag }}](https://github.com/${{ github.repository }}/releases/tag/${{ needs.version.outputs.version_tag }})
-        EOF
-
   publish-npm:
     name: Publish to npm
     needs: [version]
@@ -149,7 +115,29 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    - name: Check whether the version is already on npm
+      id: registry
+      env:
+        VERSION: ${{ needs.version.outputs.version }}
+      run: |
+        status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+          "https://registry.npmjs.org/@the78mole%2fmft167x/${VERSION}")
+        case "$status" in
+          200)
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::@the78mole/mft167x@${VERSION} is already on npm, nothing to publish"
+            ;;
+          404)
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            ;;
+          *)
+            echo "::error::Unexpected answer from the npm registry: HTTP ${status}"
+            exit 1
+            ;;
+        esac
+
     - name: Set up Node.js
+      if: steps.registry.outputs.exists == 'false'
       uses: actions/setup-node@v7
       with:
         node-version: "24"
@@ -158,24 +146,72 @@ jobs:
         cache-dependency-path: typescript/package-lock.json
 
     - name: Install dependencies
+      if: steps.registry.outputs.exists == 'false'
       run: npm ci
 
     - name: Set package version
+      if: steps.registry.outputs.exists == 'false'
       run: npm version "${{ needs.version.outputs.version }}" --no-git-tag-version --allow-same-version
 
     - name: Build
+      if: steps.registry.outputs.exists == 'false'
       run: npm run build
 
     - name: Publish to npm (Trusted Publishing)
+      if: steps.registry.outputs.exists == 'false'
       run: npm publish --provenance --access public
 
     - name: Add npm Summary
+      if: steps.registry.outputs.exists == 'false'
       run: |
         cat >> $GITHUB_STEP_SUMMARY <<EOF
         ## 🚀 npm Veröffentlichung
 
         **Package:** [@the78mole/mft167x](https://www.npmjs.com/package/@the78mole/mft167x)
         **Version:** \`${{ needs.version.outputs.version }}\`
+        EOF
+
+  create-release:
+    name: Create GitHub Release
+    # A failed publish must not leave a tag or release behind. publish-npm also succeeds when
+    # the version is already on npm, so a missing release can be added by a later run.
+    needs: [version, publish-npm]
+    if: github.event_name == 'push' || github.event.inputs.publish_target == 'all'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Create Release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        if gh release view "${{ needs.version.outputs.version_tag }}" > /dev/null 2>&1; then
+          echo "::notice::Release ${{ needs.version.outputs.version_tag }} already exists, nothing to create"
+          exit 0
+        fi
+
+        gh release create ${{ needs.version.outputs.version_tag }} \
+          --target ${{ github.sha }} \
+          --title "@the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}" \
+          --notes "## @the78mole/mft167x (TypeScript) ${{ needs.version.outputs.version }}
+
+        TypeScript library and CLI for the Fluke 1672 / 1673 FC / 1674 FC multifunction installation testers (Web Serial, WebUSB, Web Bluetooth, Node.js).
+
+        ### Installation
+
+        \`\`\`bash
+        npm install @the78mole/mft167x@${{ needs.version.outputs.version }}
+        \`\`\`
+        " \
+          --latest=false
+
+        cat >> $GITHUB_STEP_SUMMARY <<EOF
+        ## 🏷️ GitHub Release erstellt
+
+        **Release:** [${{ needs.version.outputs.version_tag }}](https://github.com/${{ github.repository }}/releases/tag/${{ needs.version.outputs.version_tag }})
         EOF
 
   summary:
