@@ -1,0 +1,61 @@
+# Settings of ClawDigger for this repository, all with their defaults.
+# Save the file as .clawdigger.yml in your repository, and change or extend what you need.
+# It is only read from the target branch. Its values win over those of the installation.
+# Delete a line to use the value of the installation again.
+# Guide: https://github.com/the78mole/ClawDiggerTunnelVision/blob/main/docs/installation.md#settings-in-a-repository
+
+# false: no reviews in this repository.
+enabled: true
+
+# Language of the reviews, by its English name, such as German.
+language: English
+
+# Only a model that the installation allows, otherwise no review starts.
+#model: claude-sonnet-5-6
+
+# How thoroughly the model thinks: low, medium, high, xhigh or max. More costs more.
+effort: medium
+
+# Clean code remarks never block. Delete the principles that you do not want.
+clean_code:
+  enabled: true
+  principles: [DRY, KISS, BOO, FCOI, IOSP, RCA, SLA, SRP, SOC, SCC, ISP, DIP,
+               LSP, POLA, IHP, OCP, TDA, LOD, IRD, YAGNI, COMP]
+
+# Files without a review. Add your own. The generated files listed here
+# stay excluded even if you delete them from the list.
+ignore:
+  - "**/*.lock"
+  - "**/package-lock.json"
+  - "**/npm-shrinkwrap.json"
+  - "**/pnpm-lock.yaml"
+  - "**/go.sum"
+  - "**/gradle.lockfile"
+  - "**/*.min.js"
+  - "**/*.min.css"
+  - "**/*.map"
+
+# Additional rules. Possible: kicad, vhdl, embedded, freertos, arduino, automotive
+rules: []
+
+# Whose automatic reviews use the Batch API, at half the price but hours later.
+# Possible: maintainers, collaborators, outside
+batch: [outside]
+
+# Review the new part after every push.
+after_push: true
+
+# true: approve pull requests by fixed rules. Read "Approve pull requests" in the guide first.
+# Only a person approves changes to not_files. Your list replaces this one, so keep what should stay.
+approve:
+  enabled: false
+  not_files:
+    - ".github/**"
+    - ".clawdigger.yml"
+    - "**/migrations/**"
+    - "**/*.sql"
+    - "**/*.tf"
+
+# StrictDoc: patterns of the UIDs that need a parent. Without this line, the other
+# requirements of the same document decide. An empty list means that none needs one.
+#requirements: {need_parent: [SYS-*]}
