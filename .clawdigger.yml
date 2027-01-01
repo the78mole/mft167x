@@ -35,7 +35,7 @@ ignore:
   - "**/*.min.css"
   - "**/*.map"
 
-# Additional rules. Possible: kicad, vhdl, embedded, freertos, arduino, automotive
+# Additional rules. Possible: kicad, vhdl, embedded, freertos, arduino, automotive, openssf
 rules: [openssf]
 
 # Whose automatic reviews use the Batch API, at half the price but hours later.
