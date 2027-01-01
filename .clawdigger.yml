@@ -36,7 +36,7 @@ ignore:
   - "**/*.map"
 
 # Additional rules. Possible: kicad, vhdl, embedded, freertos, arduino, automotive
-rules: []
+rules: [openssf]
 
 # Whose automatic reviews use the Batch API, at half the price but hours later.
 # Possible: maintainers, collaborators, outside
